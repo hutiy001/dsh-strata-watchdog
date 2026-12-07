@@ -27,7 +27,15 @@ Measured: at 0.25, a 90 380-token request compacted down to 16 052 but the compa
 
 ## Install
 
-`plugin_manager` → `install_bundle` with the absolute path of this directory, or Plugins → Add plugin. The patch inserts one row. `skillDir` defaults to `C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot`.
+From GitHub:
+
+```
+git clone https://github.com/hutiy001/dsh-strata-watchdog.git
+```
+
+Then `plugin_manager` → `install_bundle` with the absolute path of the cloned directory, or Plugins → Add plugin. The patch inserts one row. `skillDir` defaults to `C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot`.
+
+Verify offline before installing: `node selftest.mjs` (21 checks, no DSH needed).
 
 ## Requirements
 
