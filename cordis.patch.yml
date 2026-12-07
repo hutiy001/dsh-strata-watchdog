@@ -1,0 +1,6 @@
+# Registers the STRATA watchdog supervisor only; no other row is touched.
+- insert:
+    - id: dsh-strata-watchdog
+      name: dsh-strata-watchdog
+      config:
+        skillDir: 'C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot'

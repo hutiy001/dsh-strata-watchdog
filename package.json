@@ -1,0 +1,25 @@
+{
+  "name": "dsh-strata-watchdog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH host plugin supervising the STRATA local-model watchdog: status, start/stop/ping intent, and context-compaction policy.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Strata Watchdog",
+    "description": "Supervise the STRATA local-model watchdog from DSH: read live heartbeat state, send start/stop/ping intent, confirm readiness through /v1/models, tune the proxy's context-compaction policy, and fold this session's history through the host compaction engine.",
+    "detail": "docs/DETAIL.md"
+  }
+}

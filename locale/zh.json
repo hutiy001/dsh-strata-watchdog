@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Strata 守夜人",
+    "description": "在 DSH 里监管 STRATA 本地模型守夜人：读实时心跳、发 start/stop/ping 意图、用 /v1/models 确认真正就绪、调代理层的上下文压缩策略，并用宿主压缩引擎折叠当前会话的历史。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

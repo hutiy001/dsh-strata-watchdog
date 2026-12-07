@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Strata Watchdog">
+  <rect width="36" height="36" rx="8" fill="#111827"/>
+  <path d="M9 24.5h18" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M12 24.5v-5.5M18 24.5v-9M24 24.5v-4" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="25.5" cy="10.5" r="4.2" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <path d="m28.6 13.6 2.4 2.4" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+</svg>
