@@ -4,3 +4,12 @@ Thumbs.db
 *.log
 .vscode/
 dist/
+__pycache__/
+*.pyc
+.selftest-fixture/
+watchdog/runtime/*
+watchdog/logs/*
+watchdog/_STATE/*
+!watchdog/runtime/.gitkeep
+!watchdog/logs/.gitkeep
+!watchdog/_STATE/.gitkeep

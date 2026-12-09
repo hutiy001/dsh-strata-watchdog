@@ -77,8 +77,11 @@ const mod = await import(pathToFileURL(resolve(root, 'index.js')).href)
 assert.equal(mod.name, 'dsh-strata-watchdog')
 assert.deepEqual([...mod.inject].sort(), ['commands', 'compaction', 'tools'])
 
+// 自检用临时假目录：插件不再内置任何机器相关默认路径，必须显式给 skillDir。
+// status 工具会尝试读 config.json / heartbeat / log，这些文件不存在时走空状态分支。
+const TEST_SKILL_DIR = resolve(root, 'selftest-fixture')
 const { ctx, tools, commands, effects } = mockContext()
-mod.apply(ctx, {})
+mod.apply(ctx, { skillDir: TEST_SKILL_DIR })
 
 record(
   '注册四个工具 + 一条命令',

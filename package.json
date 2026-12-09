@@ -12,8 +12,11 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
+    "selftest.mjs",
+    "selftest-fixture",
     "locale/*.json",
     "docs",
+    "watchdog",
     "icon.svg",
     "README.md"
   ],

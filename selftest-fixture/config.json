@@ -1,0 +1,9 @@
+{
+  "models": {
+    "default": "qwen4-gsq-rco-official-iq3xs",
+    "qwen4-gsq-rco-official-iq3xs": { "ctx_size": 131072, "alias": "Qwen4-35B-A3B" }
+  },
+  "proxy": {
+    "auto_compact": { "enabled": true, "trigger_ratio": 0.9 }
+  }
+}

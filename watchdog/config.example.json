@@ -1,0 +1,122 @@
+{
+  "$comment": "STRATA 守夜人配置模板。安装脚本会复制为 config.json 并把 {{...}} 占位符替换为你本机的实际路径。模型与引擎文件不在仓库内，必须指向你已有的安装。",
+  "models": {
+    "default": "{{DEFAULT_MODEL_KEY}}",
+    "{{DEFAULT_MODEL_KEY}}": {
+      "alias": "{{DEFAULT_MODEL_ALIAS}}",
+      "model_id": "{{DEFAULT_MODEL_KEY}}",
+      "engine": "strata",
+      "engine_image": "strata.exe",
+      "entry": "{{SERVER_PY}}",
+      "cwd": "{{SERVER_CWD}}",
+      "config": "{{MODEL_CONFIG}}",
+      "env": {
+        "STRATA_DATA_DIR": "{{STRATA_HOME}}",
+        "STRATA_COMPONENTS_DIR": "{{STRATA_COMPONENTS_DIR}}",
+        "STRATA_HOME": "{{STRATA_HOME}}",
+        "PYTHONUTF8": "1"
+      },
+      "ctx_size": 131072,
+      "tokenizer_dir": "{{TOKENIZER_DIR}}",
+      "prompt_overhead_tokens": 64,
+      "vision_max_tokens": 300
+    }
+  },
+  "server": {
+    "python": "{{PYTHON_EXE}}",
+    "engine": "strata",
+    "engine_image": "strata.exe",
+    "entry": "{{SERVER_PY}}",
+    "cwd": "{{SERVER_CWD}}",
+    "config": "{{MODEL_CONFIG}}",
+    "host": "127.0.0.1",
+    "port": 11501,
+    "ctx_size": 131072
+  },
+  "proxy": {
+    "enabled": true,
+    "listen_host": "0.0.0.0",
+    "listen_port": 11500,
+    "relay_timeout_sec": 3600,
+    "hotload_on_paths": [
+      "/v1/chat/completions",
+      "/v1/completions",
+      "/v1/messages",
+      "/chat/completions",
+      "/completion"
+    ],
+    "wake_on_models_probe": true,
+    "auto_compact": {
+      "enabled": true,
+      "trigger_ratio": 0.9,
+      "reserve_for_reply": 2048,
+      "keep_recent_messages": 4,
+      "block_min_tokens": 1500,
+      "summary_max_tokens": 1024,
+      "summary_timeout_sec": 180,
+      "summary_gate_enabled": true,
+      "gate_extractive_max_chars": 4000,
+      "block_distill_enabled": true,
+      "block_summary_cap_ratio": 0.15,
+      "summary_input_max_tokens": 60000,
+      "cache_summaries": true,
+      "max_rounds": 3,
+      "huge_message": {
+        "enabled": true,
+        "min_tokens": 8000,
+        "chunk_tokens": 6000,
+        "chunk_summary_tokens": 384,
+        "max_chunks": 30,
+        "budget_sec": 300,
+        "touch_system_only_if_needed": true
+      }
+    },
+    "guardrails": {
+      "enabled": true,
+      "detect_repeat": true,
+      "detect_reasoning_flood": true,
+      "reinject_goal": true,
+      "think_off_on_hit": true,
+      "sticky_think_off_turns": 3
+    },
+    "external_state": {
+      "enabled": true,
+      "state_dir": "{{SKILL_DIR}}/_STATE",
+      "inject_contract": true,
+      "inject_progress": true,
+      "inject_summary": true,
+      "record_turns": true,
+      "auto_maintain": true,
+      "auto_contract_min_chars": 30,
+      "auto_summary_items": 6,
+      "split_head_state": true,
+      "loop_break": {
+        "enabled": true,
+        "similarity": 0.85,
+        "min_chars": 80,
+        "adjacent": true,
+        "reinject_contract": true,
+        "think_off_on_break": true
+      }
+    }
+  },
+  "lifecycle": {
+    "auto_unload_on_idle": true,
+    "idle_timeout_sec": 300,
+    "service_loop_sec": 3,
+    "startup_timeout_sec": 420,
+    "cpu_activity_delta_sec": 0.05,
+    "engine_image": "strata.exe",
+    "engine_exit_timeout_sec": 90,
+    "ready_path": "/v1/models"
+  },
+  "peer_autostop": {
+    "enabled": true,
+    "peer_name": "llama",
+    "peer_dir": "{{PEER_SKILL_DIR}}",
+    "peer_script": "scripts/llama_lifecycle.py",
+    "peer_internal_port": 18081,
+    "timeout_sec": 150,
+    "$note": "单卡互斥：llama/Unsloth 守夜人用 18081 内部端口；若对面技能目录不同请改 peer_dir；不需要互斥时设 enabled=false。"
+  }
+}

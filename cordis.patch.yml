@@ -3,4 +3,6 @@
     - id: dsh-strata-watchdog
       name: dsh-strata-watchdog
       config:
-        skillDir: 'C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot'
+        # skillDir：先运行 watchdog/install-watchdog.ps1 安装守夜人，再把这里的占位符改成你的实际安装目录。
+        # 不要照抄别的机器路径：插件不会猜测路径，留空会拒绝加载。
+        skillDir: 'FILL_IN_YOUR_STRATA_WATCHDOG_DIR'

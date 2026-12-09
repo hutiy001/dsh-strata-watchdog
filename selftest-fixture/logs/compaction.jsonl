@@ -1,0 +1,2 @@
+{"ts": "2026-12-09T00:00:00Z", "before_tokens": 100000, "after_tokens": 40000, "kind": "block_fold", "model": "qwen4-gsq-rco-official-iq3xs", "summary_seq": 99}
+{"ts": "2026-12-09T01:00:00Z", "before_tokens": 105725, "after_tokens": 17122, "kind": "block_fold", "model": "qwen4-gsq-rco-official-iq3xs", "summary_seq": 120}

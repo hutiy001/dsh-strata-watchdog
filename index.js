@@ -17,7 +17,9 @@ import { join, dirname } from 'node:path'
 export const name = 'dsh-strata-watchdog'
 export const inject = ['tools', 'commands', 'compaction']
 
-const DEFAULT_SKILL_DIR = 'C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot'
+// 没有机器相关的默认路径：安装目录必须在插件配置里显式给出 skillDir。
+// 插件不能猜路径——猜错就会读空状态，假装守夜人不存在。
+const DEFAULT_SKILL_DIR = ''
 const LOG_TAIL_MAX = 40
 const COMPACTION_SAMPLE_MAX = 10
 const STOP_WAIT_SEC = 40
@@ -243,6 +245,9 @@ export function apply(ctx, config = {}) {
   const skillDir = typeof config.skillDir === 'string' && config.skillDir.length > 0
     ? config.skillDir
     : DEFAULT_SKILL_DIR
+  if (!skillDir) {
+    throw new Error('dsh-strata-watchdog: plugin config must specify skillDir (the STRATA watchdog install directory); refusing to guess a machine-specific path')
+  }
   const paths = resolvePaths(skillDir)
 
   const statusTool = {

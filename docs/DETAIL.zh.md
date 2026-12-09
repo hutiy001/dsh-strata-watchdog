@@ -27,8 +27,10 @@
 
 ## 安装
 
-`plugin_manager` → `install_bundle` 传本目录绝对路径，或在图形界面里 Plugins → Add plugin。patch 只插入一行。`skillDir` 默认 `C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot`。
+`plugin_manager` → `install_bundle` 传本目录绝对路径，或在图形界面里 Plugins → Add plugin。patch 只插入一行；`skillDir` 必须填你自己的守夜人安装目录，插件不再猜测机器相关路径。
+
+仓库已包含完整可移植守夜人运行包 `watchdog/`：先按 `watchdog/README.md` 运行 `install-watchdog.ps1` 安装守夜人，再把同一个 `-SkillDir` 填进插件配置，否则插件会拒绝加载并提示缺少 `skillDir`。
 
 ## 前置条件
 
-守夜人必须已装好并注册为计划任务 `strata-watchdog`，STRATA 位于 `F:/StrataData/components/control/0.1.74.2/serve/server.py`。
+Windows + Python 3（仅标准库）+ 本机已有的 STRATA 安装。`install-watchdog.ps1` 会注册计划任务 `StrataLocalWatchdog`，引擎路径、模型路径、分词器目录全部由你的安装参数决定，仓库里没有硬编码机器路径。

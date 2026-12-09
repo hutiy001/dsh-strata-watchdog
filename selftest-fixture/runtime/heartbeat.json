@@ -1,0 +1,18 @@
+{
+  "watchdog_alive": true,
+  "watchdog_pid": 43210,
+  "heartbeat_at": 4102444800,
+  "idle_timeout_sec": 300,
+  "auto_unload_on_idle": true,
+  "running": false,
+  "healthy": false,
+  "server_pid": null,
+  "model_key": null,
+  "model_id": null,
+  "uptime_sec": null,
+  "idle_remaining_sec": null,
+  "log_path": null,
+  "proxy_port": 11500,
+  "internal_port": 11501,
+  "base_url": "http://127.0.0.1:11500/v1"
+}

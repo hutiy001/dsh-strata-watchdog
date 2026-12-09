@@ -33,10 +33,25 @@ From GitHub:
 git clone https://github.com/hutiy001/dsh-strata-watchdog.git
 ```
 
-Then `plugin_manager` → `install_bundle` with the absolute path of the cloned directory, or Plugins → Add plugin. The patch inserts one row. `skillDir` defaults to `C:/Users/Administrator/.workbuddy/skills/strata-local-autopilot`.
+Then `plugin_manager` → `install_bundle` with the absolute path of the cloned directory, or Plugins → Add plugin. The patch inserts one row. **You must set `skillDir` to your own STRATA watchdog install directory** — the plugin refuses to guess machine-specific paths.
 
-Verify offline before installing: `node selftest.mjs` (21 checks, no DSH needed).
+**The bundle now includes the complete, portable watchdog runtime** in `watchdog/`: Python scripts, shared guardrail modules, a config template, a one-shot installer, and self-tests. No more downloading a plugin only to find there is no watchdog to drive.
+
+Install the watchdog first (Windows PowerShell):
+
+```
+cd watchdog
+.\install-watchdog.ps1 -SkillDir "C:\Users\<you>\.workbuddy\skills\strata-local-autopilot" `
+  -ServerPy "F:\StrataData\components\control\<version>\serve\server.py" `
+  -StrataHome "F:\StrataData" `
+  -ModelConfig "F:\StrataData\home\strata-<your-model>.json" `
+  -TokenizerDir "F:\AI\models\<your-model>\pack\tokenizer"
+```
+
+Then set the plugin's `skillDir` to the same `-SkillDir` you passed above. See `watchdog/README.md` for all parameters, DSH model-list setup, and verification steps.
+
+Verify offline before installing: `node selftest.mjs` (plugin, 21 checks) and `.\watchdog\selftest-portable.ps1` (watchdog bundle, no model load, no DSH needed).
 
 ## Requirements
 
-The watchdog must already be installed and registered as the `strata-watchdog` scheduled task, with STRATA at `F:/StrataData/components/control/0.1.74.2/serve/server.py`.
+Windows + Python 3 (standard library only) + a local STRATA installation. The watchdog must be installed and registered as the `StrataLocalWatchdog` scheduled task by `install-watchdog.ps1`; all paths come from your install parameters, not from this repository.
