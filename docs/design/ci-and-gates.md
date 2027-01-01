@@ -20,6 +20,8 @@
 拓扑：`frozen-surface` → `architecture-gate` / `python-tests` / `plugin-selftest` / `deploy-layout` → `gate`。
 **冻结面一红，下游四个 job 根本不启动（fail-fast）**——冻结面被改动后，后面所有测试结论都失去意义。
 
+> **job 定义数 ≠ job 实例数**：本工作流定义 **6 个 job**，但 `python-tests` 与 `deploy-layout` 各带 `matrix.os: [windows-latest, ubuntu-latest]`（`fail-fast: false`）→ 一次运行在 GitHub 上展开为 **8 个 job 实例**。实测（run `53200805137`，sha `a7cc22a`）：8 个实例**全部 success**（冻结面哈希闸、架构门禁 G1、Python 单元测试 windows、Python 单元测试 ubuntu、插件自检 Node 20、部署布局 windows、部署布局 ubuntu、CI 汇总闸）。分支保护里 required check 请登记 **「CI 汇总闸」**（唯一稳定名），不要登记带矩阵后缀的实例名。
+
 ---
 
 ## 1. 为什么必须是双平台（不要改成单平台）
@@ -299,7 +301,7 @@ node selftest.mjs
 
 | 文件 | 作用 |
 |---|---|
-| `.github/workflows/ci.yml` | CI 工作流（6 个 job：frozen-surface / architecture-gate / python-tests / plugin-selftest / deploy-layout / gate） |
+| `.github/workflows/ci.yml` | CI 工作流（**6 个 job 定义**：frozen-surface / architecture-gate / python-tests / plugin-selftest / deploy-layout / gate；其中 `python-tests` 与 `deploy-layout` 各带 2 平台矩阵 → 一次运行展开为 **8 个 job 实例**） |
 | `watchdog/scripts/check_architecture.py` | G1 架构门禁（阶段 H 并行交付，**只读，不改**） |
 | `watchdog/scripts/check_frozen_surface.py` | 冻结面哈希闸（新建） |
 | `watchdog/frozen_hashes.json` | 冻结面基线（4 冻结文件 + 新增白名单）（新建） |
