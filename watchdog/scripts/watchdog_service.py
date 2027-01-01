@@ -1707,6 +1707,63 @@ def _apply_guardrails(body, path: str):
         return body
 
 
+def _trim_codex_app_tools(body, path: str):
+    """STRATA 专用：裁剪 Codex 桌面端塞给本地模型的云端 Apps 工具 schema。
+
+    Codex 会把账号里所有 Apps 连接器（GitHub / Google Drive / Gmail / 日历等）
+    的完整工具定义都放进每个 `/v1/responses` 请求。实测 17 个连接器约占 428KB
+    文本、折合约 11 万 token，单是工具定义就能把本地 Qwen4 的 131072 窗口撑爆，
+    而正文只有 ~9KB。云端模型不受本代理影响，所以这里只裁剪经过本代理的本地请求。
+    保留 shell / 文件 / 浏览器 / 子代理等本地工具；任何异常原样放行。
+    """
+    try:
+        proxy_cfg = (current_cfg().get("proxy", {}) or {})
+        trim_cfg = proxy_cfg.get("codex_trim_app_tools", {}) or {}
+        if isinstance(trim_cfg, dict) and trim_cfg.get("enabled", True) is False:
+            return body, None
+        if path.split("?", 1)[0].rstrip("/").endswith("/responses") is False:
+            return body, None
+        prefixes = trim_cfg.get("prefixes") if isinstance(trim_cfg, dict) else None
+        if not prefixes:
+            prefixes = ["mcp__codex_apps__"]
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            return body, None
+        tools = payload.get("tools")
+        if not isinstance(tools, list) or not tools:
+            return body, None
+        kept = []
+        dropped = []
+        for tool in tools:
+            name = tool.get("name") if isinstance(tool, dict) else None
+            if isinstance(name, str) and any(name.startswith(p) for p in prefixes):
+                dropped.append((name, len(json.dumps(tool, ensure_ascii=False).encode("utf-8"))))
+            else:
+                kept.append(tool)
+        if not dropped:
+            return body, None
+        payload["tools"] = kept
+        # 如果 tool_choice 被强制指定到被裁掉的工具，退回自动选择，避免上游 400。
+        choice = payload.get("tool_choice")
+        if isinstance(choice, dict):
+            cname = choice.get("name")
+            if isinstance(cname, str) and any(cname.startswith(p) for p in prefixes):
+                payload["tool_choice"] = "auto"
+        new_body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        info = {
+            "dropped": len(dropped),
+            "tools_before": len(tools),
+            "tools_after": len(kept),
+            "bytes_before": len(body),
+            "bytes_after": len(new_body),
+            "dropped_bytes": sum(b for _, b in dropped),
+        }
+        return new_body, info
+    except Exception as exc:  # noqa: BLE001
+        note("[codex] 工具裁剪异常，原样放行：%s %s" % (type(exc).__name__, exc))
+        return body, None
+
+
 def _apply_external_state(body, path: str, state_dir):
     """外置任务契约/进度状态/循环硬中断——llama / strata 共用。
 
@@ -1790,6 +1847,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         path = self.path
         self._compact_info = None                 # keep-alive 会复用同一个 handler，别让上一轮的标记串台
         self._external_info = None
+        self._codex_trim_info = None
         proxy = CFG.get("proxy", {})
         hot = [p for p in proxy.get("hotload_on_paths", [])]
 
@@ -1815,6 +1873,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 self._send(504, json.dumps({"error": "local model failed to load in time"}).encode())
                 return
             LAST_RELAY["at"] = time.time()
+            # Codex 桌面请求会携带巨量云端 Apps 工具 schema，先裁掉再进护栏/压缩/引擎。
+            body, trim_info = _trim_codex_app_tools(body, path)
+            if trim_info:
+                self._codex_trim_info = trim_info
+                note("[codex] 裁剪云端 apps 工具：%d/%d 个，%d → %d 字节（省 %d 字节）"
+                     % (trim_info["dropped"], trim_info["tools_before"],
+                        trim_info["bytes_before"], trim_info["bytes_after"],
+                        trim_info["dropped_bytes"]))
             # 共享护栏 + 外置任务契约：都要早于压缩。压缩 head 保留前两条 system，
             # 所以外置状态注入的位置 0 system 前缀不会被压掉；护栏签名也要在剪历史前配。
             body = _apply_guardrails(body, path)
@@ -1878,6 +1944,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 ext_info.get("injected", False), ext_info.get("loop_break", False),
                 (" sim=%s" % ext_info.get("similarity")) if ext_info.get("loop_break") else ""))
             self._external_info = None
+        trim_info = getattr(self, "_codex_trim_info", None)
+        if trim_info:
+            self.send_header("X-Codex-Tools-Trimmed", "%d/%d bytes=%d->%d" % (
+                trim_info["dropped"], trim_info["tools_before"],
+                trim_info["bytes_before"], trim_info["bytes_after"]))
+            self._codex_trim_info = None
         for key, val in resp.headers.items():
             if key.lower() in HOP_HEADERS:
                 continue
