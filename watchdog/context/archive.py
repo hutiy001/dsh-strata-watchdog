@@ -40,6 +40,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..infrastructure.persistence import replace_with_retry
+
 SCHEMA_VERSION = 1
 
 IMG_EXT = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "gif": "gif",
@@ -62,6 +64,12 @@ def _sha256_bytes(data: bytes) -> str:
 
 
 def _atomic_write_bytes(path: str, data: bytes, *, fsync: bool = True) -> None:
+    """临时文件 → fsync → 原子替换。
+
+    原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标文件
+    正被另一个 replace 独占时，落败方会拿到 `PermissionError: [WinError 5]`，
+    由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+    """
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=directory)
@@ -71,7 +79,7 @@ def _atomic_write_bytes(path: str, data: bytes, *, fsync: bool = True) -> None:
             handle.flush()
             if fsync:
                 os.fsync(handle.fileno())
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

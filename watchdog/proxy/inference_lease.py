@@ -24,6 +24,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
+from ..infrastructure.persistence import replace_with_retry
+
 SCHEMA_VERSION = 2
 
 SOURCE_USER = "user"
@@ -194,6 +196,13 @@ class InferenceLeaseManager:
         return os.path.join(self.lease_dir, f"{lease_id}.json")
 
     def _write(self, lease: InferenceLease) -> None:
+        """租约文件原子落盘。
+
+        临时文件名带 pid + 线程 ident（已保证进程内唯一），原子切换走基础设施
+        层共享原语 `replace_with_retry()`：Windows 上目标文件正被另一个
+        replace 独占时，落败方会拿到 `PermissionError: [WinError 5]`，由原语
+        做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
         path = self._path(lease.lease_id)
         if lease.state == STATE_RELEASED:
             try:
@@ -206,7 +215,7 @@ class InferenceLeaseManager:
             json.dump(lease.to_dict(), f, ensure_ascii=False, indent=1)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
 
     def _emit(self, event: str, lease: InferenceLease, **kv) -> None:
         if self._on_event is None:

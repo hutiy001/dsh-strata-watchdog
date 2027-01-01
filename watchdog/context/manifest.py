@@ -31,6 +31,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
+from ..infrastructure.persistence import replace_with_retry
+
 SCHEMA_VERSION = 1
 
 CURRENT_NAME = "current.json"
@@ -54,7 +56,12 @@ class RevisionConflict(ManifestError):
 
 
 def _atomic_write_json(path: str, payload: Dict[str, Any], *, fsync: bool = True) -> None:
-    """同目录临时文件 → flush → fsync → os.replace（同卷原子替换）。"""
+    """同目录临时文件 → flush → fsync → os.replace（同卷原子替换）。
+
+    原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标文件
+    正被另一个 replace 独占时，落败方会拿到 `PermissionError: [WinError 5]`，
+    由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+    """
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=directory)
@@ -64,7 +71,7 @@ def _atomic_write_json(path: str, payload: Dict[str, Any], *, fsync: bool = True
             handle.flush()
             if fsync:
                 os.fsync(handle.fileno())
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

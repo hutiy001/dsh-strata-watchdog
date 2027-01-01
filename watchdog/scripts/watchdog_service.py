@@ -145,13 +145,60 @@ def load_json(path: Path, default):
         return default
 
 
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 12, backoff_sec: float = 0.01) -> None:
+    """原子替换，Windows 独占冲突时有限次退避重试（不吞错）。
+
+    为什么这里有本地副本而不用 V2 的
+    `watchdog.infrastructure.persistence.replace_with_retry`：
+    本文件是 **V1 部署载荷**（部署时按「技能目录/scripts/*.py」散文件拷贝，
+    现场没有 `watchdog` 包可 import），跨包 import 会直接 ImportError。
+    所以这里放一份极小的同语义实现 —— V2 侧的唯一真源仍在
+    `watchdog/infrastructure/persistence.py`。
+
+    语义与 V2 共享原语一致：
+
+    - 只对 `PermissionError`（Windows WinError 5，目标文件正被另一个 replace
+      独占）退避重试，backoff 递增；
+    - 重试耗尽**原样抛出**（不吞错、不降级成静默丢失）。
+    """
+    last: PermissionError | None = None
+    for attempt in range(max(1, int(attempts))):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            last = exc
+            if attempt + 1 >= max(1, int(attempts)):
+                break
+            time.sleep(max(0.0, float(backoff_sec)) * (attempt + 1))
+    if last is not None:
+        raise last
+
+
 def dump_json(path: Path, data: dict) -> None:
+    """原子写 JSON（临时文件 → 原子替换）。
+
+    为什么这里不复用 V2 的 `watchdog.infrastructure.persistence.replace_with_retry`：
+    本文件是 **V1 部署载荷** —— 部署时按「技能目录/scripts/*.py」**散文件**拷贝，
+    现场没有 `watchdog` 包可 import（见 scripts/upgrade.ps1 的部署清单），
+    因此只能就地放一个极小的退避封装。
+
+    两处要点：
+
+    1. 临时文件名带 pid + 线程 ident。原来是 `path.with_suffix(".tmp")`（固定名），
+       而 `runtime/request.json` **由两个进程写**（守夜人 watchdog_service.py 与
+       对面管家 strata_lifecycle.py）—— 两进程共用同一个 `request.tmp` 会互相
+       截断，写出半截 JSON。
+    2. Windows 上目标文件正被另一个 replace 独占时，落败方会抛
+       `PermissionError: [WinError 5]`。这是文件系统的既有行为，不是逻辑错误，
+       故做有限次退避重试；重试耗尽仍原样抛出（不吞错）。
+    """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), threading.get_ident()))
         with tmp.open("w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
-        tmp.replace(path)
+        _replace_with_retry(tmp, path)
     except Exception as exc:
         note(f"写 {path.name} 失败：{exc}")
 
@@ -1167,8 +1214,24 @@ def _digest_save() -> None:
                            reverse=True)
             pre = dict(items[:_DIGEST_MAX])
             _DIGEST["prefixes"] = pre
-        DIGEST_PATH.write_text(json.dumps({"prefixes": pre}, ensure_ascii=False),
-                               encoding="utf-8")
+        # 摘要缓存也是**共享状态文件**：另一个进程（对面的 llama/strata 管家）
+        # 可能正在读它。直接 write_text 会让读者看到半截 JSON ⇒ 缓存整体作废。
+        # 这里走与 dump_json 同一套「临时文件 + 原子替换 + 独占冲突退避重试」。
+        tmp = DIGEST_PATH.with_name("%s.tmp-%d-%d" % (DIGEST_PATH.stem,
+                                                       os.getpid(),
+                                                       threading.get_ident()))
+        try:
+            with tmp.open("w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"prefixes": pre}, ensure_ascii=False))
+                fh.flush()
+                os.fsync(fh.fileno())
+            _replace_with_retry(tmp, DIGEST_PATH)
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
     except Exception:  # noqa: BLE001
         pass
 

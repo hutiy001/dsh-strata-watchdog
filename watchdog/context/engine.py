@@ -38,6 +38,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..infrastructure.persistence import replace_with_retry
 from .archive import ArchiveObject, ArchiveStore
 from .blocks import BlockFolder, FoldInfo, default_skeleton
 from .manifest import Manifest, ManifestError, ManifestStore, RevisionConflict
@@ -111,7 +112,9 @@ def _now_text() -> str:
 class ContextEngine:
     """Context Engine：压缩事务 + 原文召回。
 
-    依赖全部通过构造参数注入（不 import watchdog 其它模块），可离线单测。
+    外部依赖全部通过构造参数注入，可离线单测；唯一例外是基础设施层的
+    落盘原语 `replace_with_retry`（原子切换 + Windows 独占冲突退避重试），
+    它是**叶子层**标准库封装，不引入任何跨层依赖。
     """
 
     def __init__(self,
@@ -253,7 +256,12 @@ class ContextEngine:
         return [str(x) for x in (data.get("archives") or []) if x]
 
     def protect_archives(self, session_id: str, archive_ids: Sequence[str]) -> List[str]:
-        """把归档 id 追加进保护清单（幂等）。"""
+        """把归档 id 追加进保护清单（幂等）。
+
+        原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
+        文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
+        [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
         current = self.load_protected_archives(session_id)
         merged = list(current)
         for archive_id in archive_ids or []:
@@ -272,7 +280,7 @@ class ContextEngine:
                 json.dump(payload, handle, ensure_ascii=False, indent=1)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, path)
+            replace_with_retry(tmp, path)
         except BaseException:
             try:
                 os.unlink(tmp)

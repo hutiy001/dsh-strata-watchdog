@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..infrastructure.persistence import replace_with_retry
 from .archive import ArchiveStore, image_placeholder, is_image_part
 
 RECALL_RE = re.compile(r"【\s*RECALL\s*[:：]?\s*block\s*=\s*B?(\d{1,3})\s*】", re.IGNORECASE)
@@ -115,6 +116,12 @@ class RecallService:
             return {}
 
     def _ledger_save(self, data: Dict[str, Any]) -> None:
+        """召回账本原子落盘。
+
+        原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
+        文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
+        [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
         directory = os.path.dirname(os.path.abspath(self.ledger_path))
         os.makedirs(directory, exist_ok=True)
         fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=directory)
@@ -123,7 +130,7 @@ class RecallService:
                 json.dump(data, handle, ensure_ascii=False, indent=1)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, self.ledger_path)
+            replace_with_retry(tmp, self.ledger_path)
         except BaseException:
             try:
                 os.unlink(tmp)

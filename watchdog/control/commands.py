@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
+
+from ..infrastructure.persistence import replace_with_retry
 
 SCHEMA_VERSION = 2
 
@@ -89,26 +92,59 @@ class CommandDispatcher:
         return self._path(record["sequence"], record["request_id"])
 
     def _atomic_write(self, path: str, record: Dict[str, Any]) -> None:
-        tmp = path + ".tmp"
+        """命令记录原子落盘。
+
+        临时文件名带 pid + 线程 ident：同一进程内两个线程写同一条命令记录时
+        不会共用同一个临时文件（否则会互相截断，写出半截 JSON）。
+
+        原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
+        文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
+        [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
+        tmp = "%s.tmp-%d-%d" % (path, os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(record, f, ensure_ascii=False, indent=1, sort_keys=True)
             f.flush()
             os.fsync(f.fileno())
-        if os.path.exists(path):
-            os.replace(tmp, path)
-        else:
-            # 新记录：以 not-exists 语义仍用 replace（同目录原子），双保险见 _next_seq 注释
+        try:
+            replace_with_retry(tmp, path)
+        except BaseException:
             try:
-                os.replace(tmp, path)
-            finally:
+                os.unlink(tmp)
+            except OSError:
                 pass
+            raise
 
     def _iter_files(self) -> List[str]:
+        self._cleanup_stale_tmp()
         return sorted(
             os.path.join(self.dir, n)
             for n in os.listdir(self.dir)
-            if n.endswith(".json") and not n.endswith(".tmp")
+            if n.endswith(".json") and ".tmp" not in n
         )
+
+    def _cleanup_stale_tmp(self, older_than_sec: float = 600.0) -> None:
+        """清理本模块遗留的 `.tmp-*` 残骸。
+
+        临时文件带 pid + 线程 ident（见 `_atomic_write`），进程被强杀 / 断电
+        时会留下残骸；它们既不是命令记录，又会干扰目录扫描。持锁/持队列
+        语义之外**只删 10 分钟前的**——本进程正在写的临时文件一定是新的。
+        """
+        try:
+            names = os.listdir(self.dir)
+        except OSError:
+            return
+        now = time.time()
+        for name in names:
+            if ".tmp" not in name:
+                continue
+            full = os.path.join(self.dir, name)
+            try:
+                if now - os.path.getmtime(full) < older_than_sec:
+                    continue
+                os.unlink(full)
+            except OSError:
+                pass
 
     def _load(self, path: str) -> Optional[Dict[str, Any]]:
         try:

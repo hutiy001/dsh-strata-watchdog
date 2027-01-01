@@ -16,11 +16,14 @@ import ctypes
 import hashlib
 import os
 import re
+import threading
 import time
 import uuid
 from ctypes import wintypes
 from dataclasses import dataclass, asdict
 from typing import Any, Callable, Dict, List, Optional
+
+from ..infrastructure.persistence import replace_with_retry
 
 IS_WINDOWS = os.name == "nt"
 
@@ -386,6 +389,17 @@ class ProcessManager:
             return None
 
     def _write_adopt(self) -> None:
+        """收养记录原子落盘。
+
+        收养记录是**重启后重挂 Job Object 的唯一依据**，丢一次就会留下孤儿
+        进程树，所以：
+
+        - 临时文件名带 pid + 线程 ident：两线程同时写不会共用同一个临时
+          文件（否则会互相截断，写出半截 JSON ⇒ 重启读不回收养记录）；
+        - 原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
+          文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
+          [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
         import json
         os.makedirs(self.runtime_dir, exist_ok=True)
         data = {
@@ -395,10 +409,10 @@ class ProcessManager:
             "job_name": self.job_name,
             "members": [m.to_dict() for m in self.members.values()],
         }
-        tmp = self.adopt_path + ".tmp"
+        tmp = "%s.tmp-%d-%d" % (self.adopt_path, os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, self.adopt_path)
+        replace_with_retry(tmp, self.adopt_path)
 
 
 # ---------------------------------------------------------------- 停止五查

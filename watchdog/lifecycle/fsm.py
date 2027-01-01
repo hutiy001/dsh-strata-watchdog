@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from ..infrastructure.persistence import replace_with_retry
 
 SCHEMA_VERSION = 2
 
@@ -296,17 +299,27 @@ class LifecycleMachine:
         self.model_key = data.get("model_key")
 
     def _write(self) -> None:
+        """状态快照原子落盘。
+
+        状态机侧**不能因偶发 WinError 5 丢状态**，所以：
+
+        - 临时文件名带 pid + 线程 ident：两线程同时写快照不会共用同一个
+          临时文件（否则会互相截断，写出半截 JSON ⇒ 重启读不回状态）；
+        - 原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
+          文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
+          [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
         if not self.state_path:
             return
         os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
-        tmp = self.state_path + ".tmp"
+        tmp = "%s.tmp-%d-%d" % (self.state_path, os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"schema_version": SCHEMA_VERSION, "server": self.server.to_dict(),
                        "model": self.model.to_dict(), "model_key": self.model_key},
                       f, ensure_ascii=False, indent=1)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, self.state_path)
+        replace_with_retry(tmp, self.state_path)
 
     # ---------------------------------------------------------- transitions
     def _fire(self, which: str, event: str, evidence: Optional[Evidence] = None) -> LifecycleRecord:

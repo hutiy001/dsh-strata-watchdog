@@ -28,6 +28,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..infrastructure.persistence import replace_with_retry
 from .summarizer import dropped_digest
 from .token import approx_tokens, clip_by_tokens, message_full_text, message_signature
 
@@ -238,6 +239,12 @@ class BlockFolder:
         return {"v": 2, "chains": {}}
 
     def _save(self, session_id: str, store: Dict[str, Any]) -> None:
+        """链状态原子落盘。
+
+        原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
+        文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
+        [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        """
         chains = store.get("chains") or {}
         if len(chains) > CHAIN_MAX:
             items = sorted(chains.items(), key=lambda kv: (kv[1].get("ts") or ""), reverse=True)
@@ -252,7 +259,7 @@ class BlockFolder:
                 json.dump(store, handle, ensure_ascii=False)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, path)
+            replace_with_retry(tmp, path)
         except BaseException:
             try:
                 os.unlink(tmp)

@@ -84,14 +84,57 @@ class _NamedMutex:
             self._local.release()
 
 
-def _atomic_write(path: str, data: Any) -> None:
+def _atomic_write(path: str, data: Any, *, replace_attempts: int = 12,
+                  replace_backoff_sec: float = 0.01) -> None:
+    """原子写：临时文件 + os.replace。
+
+    Windows 语义坑（实测，见 docs/TESTING.zh.md 的并发用例）：
+    两个线程/进程并发对**同一目标路径**执行 os.replace 时，落败方会抛
+    PermissionError [WinError 5]（目标正被另一个 replace 独占）。单线程 3000 次
+    零失败，双线程 300 轮命中 146 次 —— 这是 Windows 文件系统的既有行为，
+    不是本模块的逻辑错误，但必须由写原语吸收，否则会从构造期冒泡成
+    "两个协调器都没拿到租约" 的假象。
+    这里做有限次退避重试；仍失败则原样抛出（不吞错）。
+    """
     tmp = path + f".tmp-{os.getpid()}-{threading.get_ident()}"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    last: OSError | None = None
+    for attempt in range(max(1, int(replace_attempts))):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError as exc:  # WinError 5：目标被并发 replace 独占
+            last = exc
+            if attempt + 1 >= max(1, int(replace_attempts)):
+                break
+            time.sleep(replace_backoff_sec * (attempt + 1))
+    if last is not None:
+        raise last
 
+
+def _atomic_write_text(path: str, text: str, *, replace_attempts: int = 12,
+                       replace_backoff_sec: float = 0.01) -> None:
+    """纯文本原子写（fence.ctr 用），与 _atomic_write 同样的 WinError 5 退避重试。"""
+    tmp = path + f".tmp-{os.getpid()}-{threading.get_ident()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    last: OSError | None = None
+    for attempt in range(max(1, int(replace_attempts))):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError as exc:
+            last = exc
+            if attempt + 1 >= max(1, int(replace_attempts)):
+                break
+            time.sleep(replace_backoff_sec * (attempt + 1))
+    if last is not None:
+        raise last
 
 def _read_json(path: str) -> Optional[Dict[str, Any]]:
     try:
@@ -255,12 +298,7 @@ class GpuResourceCoordinator:
 
     def _bump_fence(self) -> int:
         nxt = self._read_fence() + 1
-        tmp = self._fence_path() + f".tmp-{os.getpid()}-{threading.get_ident()}"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(str(nxt))
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, self._fence_path())
+        _atomic_write_text(self._fence_path(), str(nxt))
         return nxt
 
     # ------------------------------------------------------------ lease view

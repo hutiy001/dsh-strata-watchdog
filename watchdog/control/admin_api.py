@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional
 
+from ..infrastructure.persistence import replace_with_retry
 from .commands import CommandDispatcher, CommandError
 
 SCHEMA_VERSION = 2
@@ -61,7 +62,17 @@ class AdminApiError(Exception):
 
 
 def ensure_admin_token(token_file: str) -> str:
-    """读取或生成 `runtime/admin.token`（64 hex 随机）；已存在但格式非法则拒绝（fail closed）。"""
+    """读取或生成 `runtime/admin.token`（64 hex 随机）；已存在但格式非法则拒绝（fail closed）。
+
+    并发首启：多个进程/线程同时发现文件不存在时都会各生成一份 token。
+    这里用**独占创建**把「谁生成」唯一化：抢到的人写盘，没抢到的人读盘拿
+    既成事实 —— 避免「A 返回的 token 与磁盘上的不是同一份」这种认证直接
+    失效的竞态。
+
+    原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标文件
+    正被另一个 replace 独占时，落败方会拿到 `PermissionError: [WinError 5]`，
+    由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+    """
     if os.path.exists(token_file):
         with open(token_file, "r", encoding="utf-8") as f:
             tok = f.read().strip()
@@ -70,14 +81,30 @@ def ensure_admin_token(token_file: str) -> str:
         return tok
     os.makedirs(os.path.dirname(os.path.abspath(token_file)), exist_ok=True)
     tok = secrets.token_hex(32)
-    tmp = token_file + f".tmp-{os.getpid()}"
+    tmp = token_file + f".tmp-{os.getpid()}-{threading.get_ident()}"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(tok)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, token_file)
-    return tok
+    try:
+        # 独占创建：只有第一个抢到的人写盘，其余人读盘拿既成事实。
+        os.link(tmp, token_file)
+    except FileExistsError:
+        os.unlink(tmp)
+        with open(token_file, "r", encoding="utf-8") as f:
+            existing = f.read().strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", existing):
+            raise ValueError(
+                f"admin token file {token_file} is malformed (expect 64 hex chars)")
+        return existing
+    except OSError:
+        # 独占创建不可用（部分文件系统 / 权限）→ 退回「临时文件 + 原子替换」。
+        replace_with_retry(tmp, token_file)
+        return tok
+    else:
+        os.unlink(tmp)
+        return tok
 
 
 @dataclass

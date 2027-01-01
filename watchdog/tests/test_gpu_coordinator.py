@@ -377,6 +377,80 @@ class GpuCoordinatorTests(unittest.TestCase):
         for k in ("fence_counter", "waiters", "writer_instance_id", "updated_at"):
             self.assertIn(k, st)
 
+    # ---- 12. Windows 并发 replace 语义回归（真实缺陷回归锁）
+    # Windows 上两个线程并发对同一目标路径 os.replace 时，落败方抛
+    # PermissionError [WinError 5]（目标正被独占）。曾导致构造期种子写入
+    # 抛出 → 线程异常被吞 → 两个协调器都没拿到租约 → 断言 0 != 1。
+    # 修复：_atomic_write / _atomic_write_text 对 PermissionError 做有限次退避重试。
+    def test_atomic_write_survives_concurrent_replace(self):
+        from watchdog.resources import gpu_coordinator as gc
+
+        path = os.path.join(self.tmp, "concurrent.json")
+        errors = []
+        barrier = threading.Barrier(4)
+
+        def writer(i: int):
+            try:
+                barrier.wait(timeout=10)
+                for _ in range(40):
+                    gc._atomic_write(path, {"writer": i})
+            except BaseException as exc:  # noqa: BLE001
+                errors.append((i, type(exc).__name__, str(exc)[:160]))
+
+        threads = [threading.Thread(target=writer, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        self.assertEqual(errors, [], f"并发原子写不应抛错: {errors}")
+        with open(path, "r", encoding="utf-8") as f:
+            self.assertIn("writer", json.load(f))
+
+    def test_atomic_write_text_survives_concurrent_replace(self):
+        from watchdog.resources import gpu_coordinator as gc
+
+        path = os.path.join(self.tmp, "fence.ctr")
+        errors = []
+        barrier = threading.Barrier(4)
+
+        def writer(i: int):
+            try:
+                barrier.wait(timeout=10)
+                for _ in range(40):
+                    gc._atomic_write_text(path, str(i))
+            except BaseException as exc:  # noqa: BLE001
+                errors.append((i, type(exc).__name__, str(exc)[:160]))
+
+        threads = [threading.Thread(target=writer, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        self.assertEqual(errors, [], f"并发原子写不应抛错: {errors}")
+        with open(path, "r", encoding="utf-8") as f:
+            self.assertIn(f.read().strip(), {"0", "1", "2", "3"})
+
+    def test_concurrent_coordinator_construction_grants_exactly_one(self):
+        """构造期种子写入同样走原子写：并发构造不得让两个协调器都拿不到租约。"""
+        results = {}
+        errors = []
+        barrier = threading.Barrier(2)
+
+        def worker(name: str):
+            try:
+                c = _coord(self.tmp, name, self.clock)
+                barrier.wait(timeout=10)
+                results[name] = c.acquire("m1", _dead_identity(), required_peak_mib=2048)
+            except BaseException as exc:  # noqa: BLE001
+                errors.append((name, type(exc).__name__, str(exc)[:160]))
+
+        t1 = threading.Thread(target=worker, args=("T1",))
+        t2 = threading.Thread(target=worker, args=("T2",))
+        t1.start(); t2.start(); t1.join(30); t2.join(30)
+        self.assertEqual(errors, [], f"并发构造不应抛错: {errors}")
+        granted = [n for n, r in results.items() if r.get("granted")]
+        self.assertEqual(len(granted), 1, f"应恰好一个成功: {results}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
