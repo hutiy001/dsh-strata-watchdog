@@ -361,6 +361,12 @@ class TestDataPlaneLeases(DataPlaneTestBase):
         lease2 = wait_until(lambda: next((l for l in self.mgr.snapshot()["leases"]
                                           if l["state"] == "ACTIVE" and l["source_class"] == "user"), None))
         self.assertIsNotNone(lease2)
+        # 上游状态只在请求成功发出之后才从 idle 升级为 active（生产语义不变）：
+        # 租约登记成功 ≠ 上游已在执行，这里等待状态升级后再断言。
+        lease2 = wait_until(lambda: next((l for l in self.mgr.snapshot()["leases"]
+                                         if l["request_id"] == lease2["request_id"]
+                                         and l["upstream_state"] == "active"), None))
+        self.assertIsNotNone(lease2)
         gate = self.mgr.unload_gate()
         self.assertFalse(gate["allowed"])
         self.assertEqual(gate["reason"], "BUSY")

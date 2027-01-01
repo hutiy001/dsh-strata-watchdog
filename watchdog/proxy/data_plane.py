@@ -116,6 +116,10 @@ class DataPlaneConfig:
     # request_hook(body: bytes, ctx: RequestContext) -> Optional[bytes]；None 表示不改写。
     # 钩子抛异常 → 500，不转发（安全失败）。
     request_hook: Optional[Callable[[bytes, RequestContext], Optional[bytes]]] = None
+    # response_header_hook(ctx: RequestContext) -> Dict[str, str]
+    # 请求体钩子在响应里回写的诊断头（如 X-Context-Compacted / X-Context-Recall）。
+    # 钩子抛异常 → 忽略该钩子（响应照发，绝不让诊断头把推理搞挂）。
+    response_header_hook: Optional[Callable[[RequestContext], Dict[str, str]]] = None
     # model_selector(ctx, body) -> (model_key, model_instance)
     model_selector: Optional[Callable[[RequestContext, bytes], Tuple[str, str]]] = None
     # 是否向受控上游发送 X-Watchdog-Request-Id（流取消用；ADR-006）。默认 False（不影响普通上游）。
@@ -535,6 +539,14 @@ class _DataPlaneHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", up_cl)
             if self.close_connection and not bodyless:
                 self.send_header("Connection", "close")
+            # ---- 诊断头回写（上下文压缩/召回等；钩子异常不得影响响应）
+            if cfg.response_header_hook is not None:
+                try:
+                    for hk, hv in (cfg.response_header_hook(ctx) or {}).items():
+                        if hk and hv is not None:
+                            self.send_header(str(hk), str(hv))
+                except Exception:  # noqa: BLE001
+                    pass
             self.end_headers()
 
             # ---- 响应体边收边转发（不缓存）
