@@ -17,6 +17,7 @@ action=stopped 就会 taskkill server.py 并等 strata.exe 真退出、把 Q6_K 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -40,6 +41,19 @@ WATCHDOG_STALE_SEC = 40
 # STRATA 卸载要等 strata.exe 释放 Q6_K 专家层锁定内存 + CUDA 上下文，实测几秒到几十秒，
 # 加上 shutdown() 里 wait_engines_gone(engine_exit_timeout_sec=90)，给足 150s。
 STOP_TIMEOUT_SEC = 150
+
+# 进程级唯一序号（临时文件名用）。为什么不用 `threading.get_ident()`：
+# CPython 会回收并重新分配已退出线程的 ident —— 实测连续创建 8 个线程只有
+# 2 个不同 ident，两个存活线程因此共用同一个临时文件名 → 互相截断。
+# 计数器必须是**进程级**的：每线程各一个的话两个线程都从 1 开始，仍会撞名。
+_TMP_SEQ_GUARD = threading.Lock()
+_TMP_SEQ = itertools.count(1)
+
+
+def _next_tmp_seq() -> int:
+    """返回进程级下一个临时名序号（单调递增，永不复用）。"""
+    with _TMP_SEQ_GUARD:
+        return next(_TMP_SEQ)
 
 
 def load_json(path: Path, default):
@@ -66,7 +80,7 @@ def dump_json(path: Path, data: dict) -> None:
 
     两处要点：
 
-    1. 临时文件名带 pid + 线程 ident。原来是 `path.with_suffix(".tmp")`（固定名），
+    1. 临时文件名带 pid + 进程级唯一序号。原来是 `path.with_suffix(".tmp")`（固定名），
        而 `runtime/request.json` **由两个进程写**（守夜人 watchdog_service.py 与
        本管家脚本）—— 两进程共用同一个 `request.tmp` 会互相截断，写出半截 JSON。
     2. Windows 上目标文件正被另一个 replace 独占时，落败方会抛
@@ -74,7 +88,7 @@ def dump_json(path: Path, data: dict) -> None:
        故做有限次退避重试；重试耗尽仍原样抛出（不吞错）。
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), threading.get_ident()))
+    tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), _next_tmp_seq()))
     with tmp.open("w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=2)
     _replace_with_retry(tmp, path)

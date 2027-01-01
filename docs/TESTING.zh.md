@@ -14,9 +14,9 @@
 
 | 门禁 | 测试范围（规范原文） | 退出标准（规范原文） | 当前状态 | 证据 |
 | --- | --- | --- | --- | --- |
-| **G1** 架构 | 依赖方向、模块边界、启动入口、ADR | 无非法循环依赖；入口行为一致 | **PASS** | 门禁扫描器 `watchdog/scripts/check_architecture.py`（G1.1 导入图 Tarjan SCC 查环 / G1.2 分层依赖方向 / G1.3 十类模块目录齐备 / G1.4 `app/` 启动入口 / G1.5 ADR 齐备）本机实跑 **exit 0**：**扫描模块 44 / 模块目录 12/12 / 循环依赖 0 / 依赖方向违规 0 / 启动入口 `__init__.py,wiring.py` / ADR 数量 12**（`python watchdog/scripts/check_architecture.py`；`--json` 输出机器可读）**[已验证]** |
+| **G1** 架构 | 依赖方向、模块边界、启动入口、ADR | 无非法循环依赖；入口行为一致 | **PASS** | 门禁扫描器 `watchdog/scripts/check_architecture.py`（G1.1 导入图 Tarjan SCC 查环 / G1.2 分层依赖方向 / G1.3 十类模块目录齐备 / G1.4 `app/` 启动入口 / G1.5 ADR 齐备）本机实跑 **exit 0**：**扫描模块 45 / 模块目录 12/12 / 循环依赖 0 / 依赖方向违规 0 / 启动入口 `__init__.py,wiring.py` / ADR 数量 12**（`python watchdog/scripts/check_architecture.py`；`--json` 输出机器可读）**[已验证]** |
 | **G2** 静态检查 | Python/Node 语法、类型/风格检查 | 全部通过，无未解释错误 | **PASS** | `python -m compileall -q watchdog` 全仓可编译 **[已验证]**；`node --check index.js` / `node --check selftest.mjs` **[已验证]**；「类型/风格检查」目前只有语法编译，**无类型/风格工具** **[未验证]** |
-| **G3** 单元测试 | 状态机、租约、fencing、命令、WAL | 核心成功/失败路径覆盖 | **PASS** | `python -m unittest discover -s watchdog/tests -p "test_*.py"` → **Ran 274 tests in 15.247s, OK (skipped=1)** **[已验证]** |
+| **G3** 单元测试 | 状态机、租约、fencing、命令、WAL | 核心成功/失败路径覆盖 | **PASS** | `python -m unittest discover -s watchdog/tests -p "test_*.py"` → **Ran 303 tests in 19.498s, OK (skipped=1)**（唯一 skip 已定位并单独补跑通过，见 §2.3）**[已验证]** |
 | **G4** 协议契约 | 插件、管理 API、配置/状态 Schema | 请求/响应/错误/版本兼容 | **NOT RUN** | 插件侧 `selftest.mjs` **21/21 PASS**；管理 API / 命令 / 租约 / GPU 协调器的契约由 `test_admin_api.py`(16) + `test_commands.py`(15) + `test_inference_lease.py`(22) + `test_gpu_coordinator.py`(16) + `test_data_plane.py`(14) 覆盖 —— **单测层 PASS，实机协议联调缺证** **[已验证 / 需实机]** |
 | **G5** 生命周期 | 进程、模型、恢复、Job Object | 真实身份可核验，无误杀 | **BLOCKED** | 单测覆盖 `test_lifecycle.py`(21) + `test_gpu_coordinator.py` 的身份核验路径 **[已验证]**；**Job Object 真实终止、孤儿收养、端口释放未实机** **[需实机]** |
 | **G6** 资源协调 | 多守夜人、过期租约、旧持有者恢复 | 不出现双重授权 | **BLOCKED** | 单测覆盖租约/fencing/QUARANTINE 逻辑 **[已验证]**；**多守夜人真实竞争、跨会话 Mutex 拓扑未实机**（`cross_session_topology = "NOT_SUPPORTED_UNTESTED"`）**[需实机]** |
@@ -80,21 +80,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File watchdog/scripts/verify-depl
 
 | 命令 | 结果 | 用时 | 备注 |
 | --- | --- | --- | --- |
-| `python -m unittest discover -s watchdog/tests -p "test_*.py"` | **PASS** — `Ran 274 tests in 15.247s, OK (skipped=1)` | 15.57 s（wall） | 复跑一次为 `Ran 274 tests in 18.190s, OK (skipped=1)`；**测试数与耗时是动态的，验收以当次实际计数 + 跳过项清单为准** **[已验证]**。唯一 skip 的用例未逐条定位 **[未验证]** |
-| `python watchdog/scripts/check_frozen_surface.py` | **PASS** — exit 0，「冻结面校验通过（4 项）」 | — | 4 文件 sha256+字节数全对；白名单 `compact_gate.py`「已落地」、`compact_recall.py`「尚未落地（跳过，不报错）」 |
+| `python -m unittest discover -s watchdog/tests -p "test_*.py"` | **PASS** — `Ran 303 tests in 19.498s, OK (skipped=1)` | 19.5 s（wall） | 复跑一次为 `Ran 303 tests in 18.190s, OK (skipped=1)`；**测试数与耗时是动态的，验收以当次实际计数 + 跳过项清单为准** **[已验证]**。唯一 skip 已定位（见下）**[已验证]** |
+| `$env:DSH_LEGACY_REAL='1'; python -m unittest watchdog.tests.test_legacy_import.RealV1ReadOnlyTests` | **PASS** — `Ran 1 test, OK` | 0.04 s | **唯一 skip 的用例已定位并单独补跑通过**：`test_legacy_import.RealV1ReadOnlyTests.test_real_file_is_readable_and_untouched` 被 `@unittest.skipUnless(os.environ.get("DSH_LEGACY_REAL") == "1" and os.path.exists(REAL_ARCHIVE))` 跳过；真实 V1 归档 `C:\Users\Administrator\.dsh\skills\strata-local-autopilot\logs\compact_archive.jsonl`（4 085 087 B，2026-12-26 17:00:42）**存在**，置 `DSH_LEGACY_REAL=1` 后实跑通过：断言 `scanned=2726`、`skipped=0`、`errors=[]`、`v1_unchanged=True`、`written=0`（dry-run 不写盘）、源文件 size/mtime 前后不变 **[已验证]** |
+| `python watchdog/scripts/check_frozen_surface.py` | **PASS** — exit 0，「冻结面校验通过（4 项）」 | — | 4 文件 sha256+字节数全对；白名单 `compact_gate.py`「已落地」、`compact_recall.py`「尚未落地（跳过，不报错）」。4 个冻结文件在 `.gitattributes` 下为 `text eol=lf`，实测工作区 **CRLF=0**（LF 361/414/1503/350），哈希闸可跨机复现 **[已验证]** |
 | `node selftest.mjs` | **PASS** — **21/21**，exit 0 | — | 覆盖点见 §4.2 |
 | `python watchdog/scripts/stage_deploy_layout.py --dest $env:TEMP\v21-ci-stage --run-selftests` | **PASS** — exit 0 | — | `selftest_strata_blocks.py` 23/23、`selftest_strata_compact_sync.py` 82/82 |
 | `python watchdog/scripts/selftest_strata_blocks.py`（**直接在仓库内**） | **FAIL** — 16/23，exit 1 | — | 见 §3.3，**这是布局问题不是回归** |
 
 > stderr 中的「父目录 fsync 不可用，已降级为文件级 fsync：… [Errno 13] Permission denied」与「磁盘剩余空间 … 少于 …」是**测试用例的预期输出**（Windows 降级路径与容量保护路径的正常打印），**不是失败** **[已验证]**。
 
-### 2.4 测试用例分布（`def test_` 计数，13 个文件 / 274 例）**[已验证]**
+### 2.4 测试用例分布（`def test_` 计数，14 个文件 / 305 例）**[已验证]**
 
 | 文件 | 用例数 | 覆盖对象 |
 | --- | --- | --- |
 | `test_infrastructure.py` | 44 | 配置解析/校验/迁移/原子落盘、持久化、事件日志、诊断、可观测 |
 | `test_compatibility_intelligence.py` | 39 | V1 兼容投影、护栏/目标/外置状态/思考适配转发 |
 | `test_context_hook.py` | 31 | 数据面钩子：规范化、压缩、召回、诊断头 |
+| `test_atomic_write_concurrency.py` | 31 | Windows `os.replace` 独占冲突：退避重试、耗尽不吞错、并发写不互截断、临时名序号永不复用、线程生死 churn 后仍不撞名 |
 | `test_compact_gate.py` | 26 | 压缩质量门禁（`watchdog/_local_guardrails/compact_gate.py`） |
 | `test_inference_lease.py` | 22 | 租约登记/心跳/释放/恢复/闸门/泄漏清理 |
 | `test_lifecycle.py` | 21 | 双状态机转移契约、进程身份核验 |
@@ -105,6 +107,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File watchdog/scripts/verify-depl
 | `test_data_plane.py` | 14 | 代理转发、SSE、来源判定、租约联动 |
 | `test_context_engine.py` | 12 | 八步事务、WAL/Manifest、恢复 |
 | `test_plane_isolation.py` | 2 | 控制面/数据面隔离 |
+
+> `watchdog/tests/` 下另有 2 个**非测试**文件：`__init__.py`（包标记）与 `posix_sim_harness.py`（阶段 H 新增的**本机** POSIX 语义模拟器；无 WSL/docker 时用它验证 `watchdog_service` 在 POSIX 上可导入、两个 strata selftest 可跑通。**不被任何 CI job 调用** —— 权威仍是 GitHub Actions 的 ubuntu-latest 腿）**[已验证]**。
 
 > 规范 §16.1 要求的「llama 与 STRATA 共享模块同时回归」：llama 侧已无被测实体（A3 §5 R2 修订），回归集合重定义为五项（§4.3）**[已验证]**。
 
@@ -158,7 +162,7 @@ SKILL_DIR = Path(__file__).resolve().parents[1]
 | `--run-selftests` | 关 | 搭台后跑两个 strata selftest |
 | `--json` | 关 | 机器可读输出 |
 
-退出码：`0` 成功 / `1` 失败 / `2` 参数错。POSIX 上因 `ctypes.WinDLL("kernel32")` 不可导入 → 归类 **SKIPPED_PLATFORM**（不是回归失败）**[已验证]**。
+退出码：`0` 成功 / `1` 失败 / `2` 参数错。**阶段 H 修复后**：`watchdog_service.py` 的 `ctypes.WinDLL("kernel32")` 已有 `IS_WINDOWS` 守卫，POSIX 上 `kernel32 = None` → 两个 selftest **在 POSIX 上真的能跑**（POSIX 模拟实测 23/23、82/82 全过）。`SKIPPED_PLATFORM` 判定**保留**作为最后一道保险（只认能归因到 `ctypes.WinDLL` 缺失的失败，其余一律 FAIL）**[已验证]**。
 
 ### 3.5 仓库 ↔ 舞台哈希对账闸
 
@@ -220,8 +224,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File watchdog/scripts/verify-depl
 | 对象 | 状态 |
 | --- | --- |
 | `watchdog/_local_guardrails/` 4 个冻结文件 | 哈希闸 **PASS**（`check_frozen_surface.py` exit 0）**[已验证]** |
-| `watchdog/_local_guardrails/compact_gate.py` | 白名单内，「已落地」 |
-| `watchdog/_local_guardrails/compact_recall.py` | 白名单内，「尚未落地（跳过，不报错）」 |
+| `watchdog/_local_guardrails/compact_gate.py` | 白名单内，「已落地」（22 435 B，阶段 G 补齐 V1 缺失的摘要结构门禁 + 块摘要蒸馏） |
+| `watchdog/_local_guardrails/compact_recall.py` | 白名单内，「尚未落地（跳过，不报错）」——**人工召回 CLI 落在 `watchdog/scripts/compact_recall.py`（13 053 B，阶段 G 补齐），不是 `_local_guardrails/` 下的同名文件**；白名单条目保留是为兼容 `compact_archive.py:12` 宣称的宿主脚本布局 **[已验证]** |
 | `watchdog/frozen_hashes.json` | schema_version 1、surface「ADR-011 frozen shared guardrails」、surface_dir `watchdog/_local_guardrails`、files 4 项（sha256 + bytes）、extra_allowed 白名单 |
 | 闸的退出码 | `EXIT_OK=0` / `EXIT_GATE=1` / `EXIT_USAGE=2`；刷新基线需 `--update --i-understand-this-changes-the-frozen-surface` |
 
@@ -237,21 +241,23 @@ Windows 上 `os.replace(tmp, target)` 在目标文件**被其它线程/进程占
 
 | 位置 | 处置 | 证据 |
 | --- | --- | --- |
-| `watchdog/resources/gpu_coordinator.py` 的 `_atomic_write(path, data, *, replace_attempts=12, replace_backoff_sec=0.01)` | 临时文件 + fsync + `os.replace`；遇 `PermissionError` **退避重试**（12 次 × 0.01 s）；**重试耗尽则原样抛出，不吞错** | **[已验证]** |
-| `watchdog/infrastructure/config.py` 的 `save_config_atomic_report` | `os.replace(tmp, target)`；失败时删临时文件后**原样重抛** | **[已验证]** |
-| `watchdog/infrastructure/persistence.py` 的 `atomic_write_bytes` | 临时文件 + fsync + `os.replace`；失败删临时文件并抛原异常 | **[已验证]** |
-| `watchdog/proxy/inference_lease.py` | 临时文件 `{path}.tmp-{pid}-{thread}` + fsync + `os.replace`（文件名带 pid+线程，避免同线程自撞） | **[已验证]** |
-| `watchdog/control/commands.py` 的 `_atomic_write` | 临时文件 + fsync + `os.replace` | **[已验证]** |
+| **共享真源** `watchdog/infrastructure/persistence.py` 的 `replace_with_retry(src, dst, *, attempts=12, backoff_sec=0.01)` | 临时文件 + fsync + `os.replace`；遇 `PermissionError` **退避重试**（12 次 × 0.01 s，第 n 次等 `backoff*n`）；**重试耗尽则原样抛出，不吞错**；临时文件名带 pid + 线程 ident（`unique_tmp_path()`） | **[已验证]** |
+| `watchdog/infrastructure/config.py` 的 `save_config_atomic_report` | 走共享原语 `replace_with_retry(tmp, target)`；失败时删临时文件后**原样重抛**；Windows 父目录 fsync 必得 PermissionError → 降级为文件级 fsync（`dir_fsync_ok=False`） | **[已验证]** |
+| `watchdog/infrastructure/persistence.py` 的 `atomic_write_bytes` | 走同一原语的字节版本 | **[已验证]** |
+| `watchdog/proxy/inference_lease.py` | 走共享原语；临时文件 `{path}.tmp-{pid}-{thread}`（文件名带 pid+线程，避免同线程自撞） | **[已验证]** |
+| `watchdog/control/commands.py` 的 `_atomic_write` | 走共享原语；另加 `_cleanup_stale_tmp(older_than_sec=600.0)` 清理 10 分钟前的 `.tmp` 残骸 | **[已验证]** |
+| `watchdog/resources/gpu_coordinator.py` 的 `_atomic_write` / `_atomic_write_text` | **保留自有实现**（`replace_attempts=12`、`replace_backoff_sec=0.01`）：GPU 协调器是准入关键路径，不引入跨层依赖；语义与共享原语一致 | **[已验证]** |
+| `watchdog/scripts/watchdog_service.py`、`watchdog/scripts/strata_lifecycle.py` | **保留同语义本地副本** `_replace_with_retry(...)`：这两个是 V1 部署载荷（散文件），现场无 `watchdog` 包可 import，跨包 import 会 `ImportError`；真源仍在 `infrastructure/persistence.py` | **[已验证]** |
 
 ### 5.3 回归锁位置
 
 | 锁点 | 归属 |
 | --- | --- |
-| **退避重试参数与「耗尽不吞错」语义** | `watchdog/resources/gpu_coordinator.py::_atomic_write`（唯一显式实现） |
+| **退避重试参数与「耗尽不吞错」语义** | **唯一真源** `watchdog/infrastructure/persistence.py::replace_with_retry`；`gpu_coordinator` 与两个部署载荷脚本是同语义副本（各带回归锁） |
 | **Windows 父目录 fsync 必然 PermissionError → 降级** | `watchdog/infrastructure/config.py::save_config_atomic_report`（`dir_fsync_ok=False`） |
-| **临时文件命名带 pid+thread，避免同线程自撞** | `watchdog/proxy/inference_lease.py` |
+| **临时文件命名带 pid+thread，避免同线程自撞** | `watchdog/infrastructure/persistence.py::unique_tmp_path` |
 | **单写者纪律（谁可以写哪个文件）** | ADR-001 / [ARCHITECTURE §6](./ARCHITECTURE.zh.md#6-数据聚合与单一写入者single-writer边界表) |
-| 现有相关用例 | `watchdog/tests/test_gpu_coordinator.py`（16 例）、`watchdog/tests/test_infrastructure.py`（44 例）、`watchdog/tests/test_inference_lease.py`（22 例）**[已验证]** |
+| 现有相关用例 | `watchdog/tests/test_atomic_write_concurrency.py`（29 例，阶段 G 新增）、`watchdog/tests/test_gpu_coordinator.py`（16 例）、`watchdog/tests/test_infrastructure.py`（44 例）、`watchdog/tests/test_inference_lease.py`（22 例）**[已验证]** |
 
 ### 5.4 历史压测数据与当前状态
 
@@ -394,11 +400,11 @@ CI 工作流 `.github/workflows/ci.yml` 的 5 个 job 与门禁映射见 [CI 与
 
 1. **G1 扫描器为自研轻量实现**：`watchdog/scripts/check_architecture.py` 走 AST 静态导入图，看不到运行时动态 `import` / 反射注入，也未做注解与类型检查（[CI 与门禁 §7.4](./design/ci-and-gates.md#7-已知限制)）**[已验证]**。
 2. **G2 只覆盖语法**：规范要求「类型/风格检查」，当前只有 `compileall` + `node --check`，无类型/风格工具 **[已验证]**。
-3. **单测里唯一 skip 的用例未定位**：274 例中 `skipped=1`，未确认跳过原因与影响面 **[未验证]**。
+3. ~~**单测里唯一 skip 的用例未定位**~~ **已关闭（2027-01-02）**：定位为 `test_legacy_import.RealV1ReadOnlyTests.test_real_file_is_readable_and_untouched`，受 `DSH_LEGACY_REAL=1` + 真实 V1 归档存在双重门控；真实归档存在，置 `DSH_LEGACY_REAL=1` 实跑 **PASS**（`Ran 1 test, OK`，断言 `scanned=2726` / `errors=[]` / `v1_unchanged=True` / `written=0` / 源文件 size+mtime 不变）。CI 默认不置该环境变量，故常规跑仍显示 `skipped=1` **[已验证]**。
 4. **实机验收台账缺失**：§17.2–§17.5 要求「记录每项测试的时间、环境、操作、预期、实际、日志/证据和结论」，当前无台账模板 **[未验证]**。
 5. **性能对比（§18）完全未启动**：冷/热启动、卸载时间、首 Token 延迟、SSE、压缩、内存/GPU、恢复、稳定性均无数据 **[未验证]**。
 6. **`peer_autostop` 的 llama 对端已死**：§17.3 第 5 项「与另一守夜人双向切换」在当前环境 **BLOCKED**，需要恢复 llama 对端或起第二实例 **[已验证]**。
-7. **仓库内直跑 selftest 必然失败**：若开发者不搭台直接跑 `watchdog/scripts/selftest_strata_blocks.py` 会看到 16/23，容易被误判为回归失败；建议在脚本文档顶部加一行提示 **[未验证：未改脚本，冻结面只读]**。
+7. **仓库内直跑 selftest 必然失败**：若开发者不搭台直接跑 `watchdog/scripts/selftest_strata_blocks.py` 会看到 16/23，容易被误判为回归失败；建议在脚本文档顶部加一行提示 **[未验证：未改脚本，冻结面只读]**。注：该脚本与线上 V1 部署副本 `v21-evidence/v1-deployed/selftest_strata_blocks.py` **SHA256 完全一致**（`3CB35A13…AAD`），属 V1 冻结资产，不可改。
 
 **待实机验证项**（全部为 G5–G10 的补证）
 

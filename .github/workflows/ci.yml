@@ -15,14 +15,19 @@ name: CI
 # 平台策略（重要，不要改成单平台）：
 #   本产品是 **Windows-only**：
 #     - watchdog/lifecycle/process.py:28、watchdog/resources/gpu_coordinator.py:40、
-#       watchdog/scripts/watchdog_service.py:106 都用 ctypes.WinDLL("kernel32")；
+#       watchdog/scripts/watchdog_service.py:117 都用 ctypes.WinDLL("kernel32")；
 #     - ctypes 只在 os.name == "nt" 时才定义 WinDLL（CPython Lib/ctypes/__init__.py:409-411）
-#       → POSIX 上连 import 都会 AttributeError；
+#       → POSIX 上连 import 都会 AttributeError。
+#       **已修（阶段 H）**：这三处现在都是 `... if IS_WINDOWS else None` 形态，
+#       POSIX 上 kernel32=None、相关函数显式返回「不可用」而不是抛 AttributeError。
+#       于是 watchdog_service 现在可以在 POSIX 上被 import → 两个 strata selftest
+#       在 Linux 腿**真的能跑**（不再是 SKIPPED_PLATFORM）；
 #     - watchdog/tests/test_gpu_coordinator.py 的 4 个用例要求「真实进程身份」
 #       （process_identity 依赖 kernel32 → 非 Windows 返回 None）→ POSIX 上必然失败。
 #   所以：**Windows 腿 = 权威腿**（完整 unittest + 两个 strata selftest + 部署布局），
 #        **Linux 腿 = 平台中立面**（语法编译、剔除 Windows-only 用例后的单元测试、
-#        搭台可用性、冻结面闸）。任何「只留 Linux」或「只留 Windows」的简化都会漏门禁。
+#        两个 strata selftest、搭台可用性、冻结面闸）。任何「只留 Linux」或
+#        「只留 Windows」的简化都会漏门禁。
 #
 # 明确 **不在** CI 里跑的东西（它们会碰真实部署位，属实机验收项）：
 #   watchdog/scripts/upgrade.ps1、backup.ps1、rollback.ps1
@@ -238,12 +243,15 @@ jobs:
           --dest "${{ runner.temp }}/v21-deploy-stage"
           --run-selftests
 
-      # Linux 腿：两个 selftest 因 ctypes.WinDLL 在 POSIX 不可用 → 被标为
-      # SKIPPED_PLATFORM（不是失败）。这里显式把「平台限制」喊出来，避免绿灯被误读。
-      - name: 平台限制说明（POSIX 腿：strata selftest 依赖 Windows kernel32）
+      # Linux 腿：**阶段 H 修复后，两个 selftest 现在真的能在 POSIX 上跑**
+      # （watchdog_service 的 kernel32 在非 Windows 上是 None，不再 import 就炸）。
+      # 这里保留结构校验：万一 selftest 真的挂了，要能一眼看出是「平台限制」
+      # 还是「真回归」——stage_deploy_layout.py 的 SKIPPED_PLATFORM 判定是严格的
+      # （只认能归因到 ctypes.WinDLL 缺失的失败），其余一律 FAIL 报出。
+      - name: 平台限制说明（POSIX 腿：selftest 真跑；SKIPPED_PLATFORM 仍为硬失败以外的唯一豁免）
         if: runner.os == 'Linux'
         run: |
-          echo "::notice title=平台限制::两个 strata selftest 依赖 Windows kernel32（watchdog_service.py 模块级 ctypes.WinDLL），POSIX 上不可运行；权威结论看 Windows 腿。"
+          echo "::notice title=平台说明::两个 strata selftest 在 POSIX 上可运行（watchdog_service.py 的 kernel32 已做 IS_WINDOWS 守卫）；权威结论仍看 Windows 腿。若被判 SKIPPED_PLATFORM，说明失败可归因到 ctypes.WinDLL 缺失。"
           test -f "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot/scripts/selftest_strata_blocks.py"
           test -f "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot/scripts/selftest_strata_compact_sync.py"
           test -f "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot/config.json"

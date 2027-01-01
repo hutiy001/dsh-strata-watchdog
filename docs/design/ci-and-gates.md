@@ -28,17 +28,19 @@
 
 | 位置 | 事实 |
 |---|---|
-| `watchdog/lifecycle/process.py:28` | `ctypes.WinDLL("kernel32", use_last_error=True)` |
-| `watchdog/resources/gpu_coordinator.py:40` | 同上 |
-| `watchdog/scripts/watchdog_service.py:106` | 同上（模块级） |
+| `watchdog/lifecycle/process.py:29-32` | `ctypes.WinDLL("kernel32", use_last_error=True)` **在 `if IS_WINDOWS:` 里**；非 Windows → `kernel32 = None` |
+| `watchdog/resources/gpu_coordinator.py:40-52` | 同上（非 Windows → `_k32 = None`） |
+| `watchdog/scripts/watchdog_service.py:116-117` | 同上（`IS_WINDOWS = os.name == "nt"`；非 Windows → `kernel32 = None`） |
 | CPython `Lib/ctypes/__init__.py:409-411` | `class WinDLL(CDLL)` **只在 `os.name == "nt"` 下定义** → POSIX 上连 `import` 都 `AttributeError` |
 | `watchdog/lifecycle/process.py:119-121` | `_filetime_of` 非 Windows 返回 `None` → `process_identity()` 返回 `None` |
 | `watchdog/resources/gpu_coordinator.py:147-158` | `identity_is_alive()` 按 **pid + creation_time 双核验**；拿不到身份 → 判定"进程已死" → 可能**误判租约过期可再授权** |
 
 结论：
 
-* **Windows 腿 = 权威腿**：完整 unittest（含 4 个"真实进程身份"用例）、两个 strata selftest（依赖 `watchdog_service`）、部署布局与哈希对账。
-* **Linux 腿 = 平台中立面**：语法编译、剔除 4 个 Windows-only 用例后的其余单测、搭台可用性、冻结面闸。
+* **Windows 腿 = 权威腿**：完整 unittest（含 4 个"真实进程身份"用例）、两个 strata selftest、部署布局与哈希对账。
+* **Linux 腿 = 平台中立面**：语法编译、剔除 4 个 Windows-only 用例后的其余单测、**两个 strata selftest（阶段 H 修复后已能在 POSIX 上真跑）**、搭台可用性、冻结面闸。
+
+> **阶段 H 修复（2027-01-02）**：上面三处 `ctypes.WinDLL` 原先是**模块级无条件调用**，POSIX 上 `import watchdog_service` 直接 `AttributeError` → 连带两个 strata selftest 在 Linux 腿只能被判 `SKIPPED_PLATFORM`（等于没跑）。现在全部改为 `IS_WINDOWS` 守卫 + `None` 兜底，涉及进程句柄的函数（`proc_alive` / `cpu_seconds` / `kill_tree`）在非 Windows 上**显式返回「不可用」**而不是抛异常。实测（POSIX 模拟）：两个 selftest 在 Linux 语义下 **23/23 与 82/82 全过**，剔除 4 个 Windows-only 用例后的单测 **299 例 OK**。
 
 > **踩坑提醒（已实测）**：`watchdog/tests/test_gpu_coordinator.py` 里 4 个用例**没有** `@unittest.skipUnless(IS_WINDOWS)` 守卫（对比 `test_lifecycle.py:257` 有守卫），因此在 POSIX 上必然失败：
 > `test_expired_lease_live_process_quarantines`(:189)、`test_identity_double_check`(:227)、`test_reap_marks_quarantine_for_live_expired`(:237)、`test_multithreaded_acquire_single_winner`(:339)。
@@ -149,7 +151,7 @@ CONFIG    = SKILL_DIR / "config.json"               # 技能目录下的真配�
 
 > **重要**：CI 上**没有真实部署位**。真实部署对账（`.workbuddy/skills/strata-local-autopilot`）**必须在 Windows 实机跑**，见 §4 清单。
 
-**Linux 腿的诚实处理**：两个 selftest 依赖 `watchdog_service` 的 `ctypes.WinDLL` → POSIX 上不可运行。`stage_deploy_layout.py` 把这类失败归类为 `SKIPPED_PLATFORM`（**不是 FAIL**），并在日志里 `::notice` 明确喊出平台限制，同时 `test -f` 校验舞台四个关键文件确实生成了。**权威结论看 Windows 腿。**
+**Linux 腿的诚实处理（阶段 H 修复后已改）**：`watchdog_service.py` 的 `ctypes.WinDLL` 现在有 `IS_WINDOWS` 守卫，POSIX 上 `kernel32 = None`，两个 selftest **在 Linux 腿真的能跑**（实测 23/23、82/82）。`stage_deploy_layout.py` 仍保留 `SKIPPED_PLATFORM` 判定作为**最后一道保险**（万一将来又引入无条件 WinDLL），同时 `test -f` 校验舞台四个关键文件确实生成了。**权威结论看 Windows 腿。**
 
 > **豁免是严格的**：`SKIPPED_PLATFORM` 只在失败**能归因到** `ctypes.WinDLL` 缺失时才成立（报错类型是 `AttributeError` 且属性名为 `WinDLL`，或文本含 `has no attribute 'WinDLL'`）；其余失败（断言失败、文件缺失等）一律按 **FAIL** 报出。否则「把任何失败都豁免」会让真回归被绿灯掩盖。
 
@@ -288,6 +290,8 @@ node selftest.mjs
 9. **YAML 语法自检依赖本机是否有 `yaml` 模块**：DSH 内置 Python 不带 PyYAML；本机用系统 Python 3.12（带 PyYAML）解析通过（`yaml ok`），CI 里由 GitHub Actions 自身解析。未安装 PyYAML 的机器只能人工核对缩进（**不要 pip install**）。
 10. **`architecture-gate` 依赖同事的文件**：若 `watchdog/scripts/check_architecture.py` 未随本次提交进入仓库，该 job 会因"文件不存在"红——这是刻意的 fail-fast（比静默跳过好），提交通知里必须包含该文件。
 11. **POSIX 腿的平台豁免必须严格**：只有能归因到 `ctypes.WinDLL` 缺失的失败才算 `SKIPPED_PLATFORM`；断言失败、文件缺失等一律 FAIL。否则"把任何失败都豁免"会让真回归被绿灯掩盖。
+12. **POSIX 腿的「能跑」靠 `IS_WINDOWS` 守卫维持**（阶段 H 修复）：三处 `ctypes.WinDLL` 都改成 `IS_WINDOWS` 守卫 + `None` 兜底。若将来有人把某处改回无条件调用，POSIX 腿会立刻红（selftest import 失败 → `stage_deploy_layout.py` 报 FAIL 而非跳过）。**注意这条「红」只在 Linux 腿出现**，Windows 腿照常绿 —— 所以 Linux 腿不能删。
+13. **POSIX 模拟器不是 CI 的一部分**：`watchdog/tests/posix_sim_harness.py` 只用于**本机**（无 WSL/docker）验证 POSIX 语义，不被任何 CI job 调用，也**不是**平台的权威替代 —— 权威是 GitHub Actions 的 ubuntu-latest 腿。
 
 ---
 

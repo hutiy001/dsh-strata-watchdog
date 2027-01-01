@@ -193,7 +193,7 @@ class ReplaceWithRetryTest(_TempDirCase):
         self.assertEqual(calls["n"], 1)
 
     def test_unique_tmp_path_is_thread_unique(self):
-        """临时文件名带 pid + 线程 ident ⇒ 同进程内不同线程不共用 tmp。"""
+        """临时文件名带 pid + 进程级序号 ⇒ 同进程内不同线程不共用 tmp。"""
         seen = []
 
         def _collect() -> None:
@@ -208,6 +208,57 @@ class ReplaceWithRetryTest(_TempDirCase):
         self.assertEqual(len(set(seen)), 8, "临时文件路径必须线程唯一：%r" % (seen,))
         self.assertTrue(all(".tmp-" in p for p in seen))
 
+    def test_unique_tmp_path_never_reuses_a_sequence(self):
+        """序号**永不复用**——线程 ident 会，但本原语的序号不会。
+
+        背景（2027-01-02 实测）：CPython 的 ``threading.get_ident()`` 返回的是
+        **可复用**的线程 id：线程退出后该 id 会被后续新线程重新分配。实测连续
+        创建 8 个线程时只有 2 个不同 ident，两个存活线程因此共用同一个临时
+        文件名 → 互相截断（正是本原语要防的故障）。
+
+        本用例锁死替代方案：进程级单调递增计数器 + 锁 ⇒ 序号单调、永不复用。
+        """
+        base = os.path.join(self.tmp, "target.json")
+        first = unique_tmp_path(base)
+        second = unique_tmp_path(base)
+        self.assertNotEqual(first, second, "同一目标连续两次取临时名必须不同")
+
+        def _seq_of(path: str) -> int:
+            # 命名约定：<目标>.tmp-<pid>-<序号>
+            return int(path.rsplit("-", 1)[-1])
+
+        self.assertEqual(_seq_of(second), _seq_of(first) + 1,
+                        "序号必须单调递增且相差 1")
+
+    def test_unique_tmp_path_collision_across_thread_churn(self):
+        """线程生死churn 之后仍不能撞名（ident 复用场景的回归锁）。"""
+        base = os.path.join(self.tmp, "target.json")
+        # 先制造大量线程生死（CPython 会回收并复用 ident）
+        def _churn() -> None:
+            unique_tmp_path(base)
+
+        for _ in range(20):
+            t = threading.Thread(target=_churn)
+            t.start()
+            t.join(10)
+
+        # 然后并发取名，全部必须唯一
+        seen = []
+        lock = threading.Lock()
+
+        def _collect() -> None:
+            p = unique_tmp_path(base)
+            with lock:
+                seen.append(p)
+
+        threads = [threading.Thread(target=_collect) for _ in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(len(seen), 16)
+        self.assertEqual(len(set(seen)), 16,
+                         "线程生死 churn 后临时名仍必须唯一：%r" % (seen,))
 
 # ============================================================ 各写入点并发回归
 

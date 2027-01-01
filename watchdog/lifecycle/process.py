@@ -16,14 +16,13 @@ import ctypes
 import hashlib
 import os
 import re
-import threading
 import time
 import uuid
 from ctypes import wintypes
 from dataclasses import dataclass, asdict
 from typing import Any, Callable, Dict, List, Optional
 
-from ..infrastructure.persistence import replace_with_retry
+from ..infrastructure.persistence import replace_with_retry, unique_tmp_path
 
 IS_WINDOWS = os.name == "nt"
 
@@ -409,7 +408,7 @@ class ProcessManager:
             "job_name": self.job_name,
             "members": [m.to_dict() for m in self.members.values()],
         }
-        tmp = "%s.tmp-%d-%d" % (self.adopt_path, os.getpid(), threading.get_ident())
+        tmp = unique_tmp_path(self.adopt_path)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
         replace_with_retry(tmp, self.adopt_path)

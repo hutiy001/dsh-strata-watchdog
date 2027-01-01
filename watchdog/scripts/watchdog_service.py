@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import itertools
 import json
 import os
 import socket
@@ -103,9 +104,32 @@ HUGE_REDUCE_PROMPT = (
     "去掉重复，保留全部关键事实、结论、命名、路径、数字与待办，不要编造，直接输出。"
 )
 
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+# `ctypes.WinDLL` **只在 os.name == "nt" 时**才被 CPython 定义
+# （CPython Lib/ctypes/__init__.py:409-411）。模块级直接 `ctypes.WinDLL("kernel32")`
+# 会让**任何** POSIX 上的 import 立刻 `AttributeError: module 'ctypes' has no
+# attribute 'WinDLL'` —— 这既挡住了 POSIX CI 腿的单元测试，也让两个 strata
+# selftest 在 POSIX 上根本跑不起来（只能被判成「平台限制」而跳过）。
+#
+# 处置：kernel32 在 POSIX 上置为 None，涉及进程句柄的函数（proc_alive /
+# cpu_seconds / kill_tree 的兜底分支）在非 Windows 上**明确返回不可用**，
+# 而不是抛 AttributeError。Windows 行为一字不变（仍是模块级真加载）。
+IS_WINDOWS = os.name == "nt"
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if IS_WINDOWS else None
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 PROCESS_TERMINATE = 0x0001
+
+# 进程级唯一序号（临时文件名用）。为什么不用 `threading.get_ident()`：
+# CPython 会回收并重新分配已退出线程的 ident —— 实测连续创建 8 个线程只有
+# 2 个不同 ident，两个存活线程因此共用同一个临时文件名 → 互相截断。
+# 计数器必须是**进程级**的：每线程各一个的话两个线程都从 1 开始，仍会撞名。
+_TMP_SEQ_GUARD = threading.Lock()
+_TMP_SEQ = itertools.count(1)
+
+
+def _next_tmp_seq() -> int:
+    """返回进程级下一个临时名序号（单调递增，永不复用）。"""
+    with _TMP_SEQ_GUARD:
+        return next(_TMP_SEQ)
 
 # 守夜人由计划任务托管，**没有控制台**。这种情况下只要拉起一个控制台程序
 # （taskkill / 对面的管家脚本），Windows 就会给它新分配一个控制台窗口。
@@ -185,7 +209,7 @@ def dump_json(path: Path, data: dict) -> None:
 
     两处要点：
 
-    1. 临时文件名带 pid + 线程 ident。原来是 `path.with_suffix(".tmp")`（固定名），
+    1. 临时文件名带 pid + 进程级唯一序号。原来是 `path.with_suffix(".tmp")`（固定名），
        而 `runtime/request.json` **由两个进程写**（守夜人 watchdog_service.py 与
        对面管家 strata_lifecycle.py）—— 两进程共用同一个 `request.tmp` 会互相
        截断，写出半截 JSON。
@@ -195,7 +219,7 @@ def dump_json(path: Path, data: dict) -> None:
     """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), threading.get_ident()))
+        tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), _next_tmp_seq()))
         with tmp.open("w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
         _replace_with_retry(tmp, path)
@@ -205,6 +229,8 @@ def dump_json(path: Path, data: dict) -> None:
 
 def proc_alive(pid) -> bool:
     if not pid:
+        return False
+    if kernel32 is None:          # 非 Windows：无 kernel32 ⇒ 无句柄可查
         return False
     h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
     if not h:
@@ -216,6 +242,8 @@ def proc_alive(pid) -> bool:
 def cpu_seconds(pid):
     """进程累计 CPU 秒数（用户态+内核态）。增长 = 有活儿在干。"""
     if not pid:
+        return None
+    if kernel32 is None:          # 非 Windows：拿不到 FILETIME ⇒ 未知
         return None
     h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
     if not h:
@@ -252,6 +280,8 @@ def kill_tree(pid) -> str:
             return "taskkill-ok"
     except Exception as exc:  # noqa: BLE001
         note(f"taskkill 失败：{exc}")
+    if kernel32 is None:      # 非 Windows：无 kernel32 ⇒ 无 TerminateProcess
+        return "kill-failed"
     h = kernel32.OpenProcess(PROCESS_TERMINATE, False, int(pid))
     if h:
         ok = bool(kernel32.TerminateProcess(h, 0))
@@ -1219,7 +1249,7 @@ def _digest_save() -> None:
         # 这里走与 dump_json 同一套「临时文件 + 原子替换 + 独占冲突退避重试」。
         tmp = DIGEST_PATH.with_name("%s.tmp-%d-%d" % (DIGEST_PATH.stem,
                                                        os.getpid(),
-                                                       threading.get_ident()))
+                                                       _next_tmp_seq()))
         try:
             with tmp.open("w", encoding="utf-8") as fh:
                 fh.write(json.dumps({"prefixes": pre}, ensure_ascii=False))

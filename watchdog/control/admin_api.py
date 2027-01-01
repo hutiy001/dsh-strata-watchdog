@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional
 
-from ..infrastructure.persistence import replace_with_retry
+from ..infrastructure.persistence import replace_with_retry, unique_tmp_path
 from .commands import CommandDispatcher, CommandError
 
 SCHEMA_VERSION = 2
@@ -81,7 +81,7 @@ def ensure_admin_token(token_file: str) -> str:
         return tok
     os.makedirs(os.path.dirname(os.path.abspath(token_file)), exist_ok=True)
     tok = secrets.token_hex(32)
-    tmp = token_file + f".tmp-{os.getpid()}-{threading.get_ident()}"
+    tmp = unique_tmp_path(token_file)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(tok)

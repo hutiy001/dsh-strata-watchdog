@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import json
 import os
-import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
-from ..infrastructure.persistence import replace_with_retry
+from ..infrastructure.persistence import replace_with_retry, unique_tmp_path
 
 SCHEMA_VERSION = 2
 
@@ -94,14 +93,18 @@ class CommandDispatcher:
     def _atomic_write(self, path: str, record: Dict[str, Any]) -> None:
         """命令记录原子落盘。
 
-        临时文件名带 pid + 线程 ident：同一进程内两个线程写同一条命令记录时
-        不会共用同一个临时文件（否则会互相截断，写出半截 JSON）。
+        临时文件名带 pid + 进程级唯一序号：同一进程内两个线程写同一条命令
+        记录时不会共用同一个临时文件（否则会互相截断，写出半截 JSON）。
+
+        唯一性由基础设施层原语 `unique_tmp_path()` 提供 —— **不要**在这里
+        自己拼 `threading.get_ident()`：那个 id 可被系统回收并重新分配
+        （实测 8 个线程只有 2 个不同 ident → 撞名）。
 
         原子切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标
         文件正被另一个 replace 独占时，落败方会拿到 `PermissionError:
         [WinError 5]`，由原语做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
         """
-        tmp = "%s.tmp-%d-%d" % (path, os.getpid(), threading.get_ident())
+        tmp = unique_tmp_path(path)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(record, f, ensure_ascii=False, indent=1, sort_keys=True)
             f.flush()

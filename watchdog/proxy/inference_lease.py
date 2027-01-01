@@ -24,7 +24,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
-from ..infrastructure.persistence import replace_with_retry
+from ..infrastructure.persistence import replace_with_retry, unique_tmp_path
 
 SCHEMA_VERSION = 2
 
@@ -198,10 +198,11 @@ class InferenceLeaseManager:
     def _write(self, lease: InferenceLease) -> None:
         """租约文件原子落盘。
 
-        临时文件名带 pid + 线程 ident（已保证进程内唯一），原子切换走基础设施
-        层共享原语 `replace_with_retry()`：Windows 上目标文件正被另一个
-        replace 独占时，落败方会拿到 `PermissionError: [WinError 5]`，由原语
-        做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
+        临时文件名带 pid + 进程级唯一序号（由基础设施层 `unique_tmp_path()`
+        提供，保证进程内唯一），原子切换走基础设施层共享原语
+        `replace_with_retry()`：Windows 上目标文件正被另一个 replace 独占时，
+        落败方会拿到 `PermissionError: [WinError 5]`，由原语做有限次退避重试
+        （重试耗尽仍原样抛出，不吞错）。
         """
         path = self._path(lease.lease_id)
         if lease.state == STATE_RELEASED:
@@ -210,7 +211,7 @@ class InferenceLeaseManager:
             except FileNotFoundError:
                 pass
             return
-        tmp = path + f".tmp-{os.getpid()}-{threading.get_ident()}"
+        tmp = unique_tmp_path(path)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(lease.to_dict(), f, ensure_ascii=False, indent=1)
             f.flush()

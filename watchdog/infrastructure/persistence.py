@@ -10,8 +10,16 @@
 拒绝访问`。这是文件系统的既有行为，不是调用方的逻辑错误，因此由原语做
 有限次退避重试；重试耗尽则**原样抛出**（不吞错、不假装写成功）。
 
-临时文件名由 `unique_tmp_path()` 统一生成：带 pid + 线程 ident，保证同一
-进程内多个线程不会写同一个临时文件（否则会互相截断，写出半截内容）。
+临时文件名由 `unique_tmp_path()` 统一生成：带 pid + **进程级单调递增序号**，
+保证同一进程内多个线程不会写同一个临时文件（否则会互相截断，写出半截内容）。
+
+为什么不是线程 ident（2027-01-02 实测修正）：CPython 的
+`threading.get_ident()` 返回的是**可复用**的线程 id —— 线程退出后该 id 会被
+后续新线程重新分配。实测：连续创建 8 个线程时只有 2 个不同 ident
+（`AssertionError: 2 != 8`），两个存活线程因此共用同一个临时文件名 → 互相
+截断，正是本原语要防的那种故障。故改用「进程级单调递增计数器」
+（`itertools.count` + 锁）：序号永不复用，
+且必须是**全局**的 —— 每线程各一个计数器的话两个线程都从 1 开始，仍会撞名。
 
 三个读接口刻意区分「严格」与「宽松」（§14 的两条读法）：
 
@@ -32,6 +40,7 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import itertools
 import json
 import logging
 import os
@@ -77,16 +86,39 @@ def ensure_dir(path: str) -> str:
     return target
 
 
+_TMP_SEQ_GUARD = threading.Lock()
+_TMP_SEQ = itertools.count(1)
+
+
+def _next_tmp_seq() -> int:
+    """返回进程级下一个临时名序号（单调递增，永不复用）。
+
+    必须是**进程级**的：每线程各一个计数器的话，两个线程的计数器都从 1
+    开始，仍会撞名（那正是本原语要防的故障）。
+
+    为什么不用 ``threading.get_ident()``：CPython 会回收并重新分配已退出线程的
+    ident，实测连续创建 8 个线程只有 2 个不同 ident → 存活线程共用临时名 →
+    互相截断（2027-01-02 POSIX CI 腿实测证据，见模块 docstring）。
+    """
+    with _TMP_SEQ_GUARD:
+        return next(_TMP_SEQ)
+
+
 def unique_tmp_path(target: str, *, suffix: str = "") -> str:
     """生成同目录下**进程内唯一**的临时文件路径。
 
     Windows 上两个线程写同一个临时文件会互相截断（写出一半就被另一个线程
-    覆盖），因此临时名必须带 pid + 线程 ident。命名沿用既有约定
-    ``<目标>.tmp-<pid>-<线程 ident>``（与 ``watchdog/resources/gpu_coordinator.py``
-    的写法一致）。
+    覆盖），因此临时名必须带 pid + 唯一序号。命名沿用既有约定
+    ``<目标>.tmp-<pid>-<序号>``（与 ``watchdog/resources/gpu_coordinator.py``
+    的写法一致；那里的 ident 写法见该文件内注释说明）。
+
+    注意：**不要**用 ``threading.get_ident()`` 做唯一性来源 —— 它可被复用
+    （见模块 docstring 的实测说明）。这里用**进程级**单调递增计数器：
+    计数器必须是全局的而不是每线程各一份，否则两个线程各自的计数器都从 1
+    开始，仍会撞名。
     """
     return "%s.tmp-%d-%d%s" % (os.fspath(target), os.getpid(),
-                                threading.get_ident(), suffix)
+                                _next_tmp_seq(), suffix)
 
 
 def replace_with_retry(src: str, dst: str, *, attempts: int = DEFAULT_REPLACE_ATTEMPTS,

@@ -22,11 +22,10 @@ from __future__ import annotations
 
 import json
 import os
-import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..infrastructure.persistence import replace_with_retry
+from ..infrastructure.persistence import replace_with_retry, unique_tmp_path
 
 __all__ = [
     "V1_HEARTBEAT_KEYS",
@@ -237,7 +236,7 @@ def write_v1_heartbeat(path: str, aggregate: Dict[str, Any], **kwargs) -> Dict[s
 
     写盘口径与 V1 ``dump_json`` 一致（UTF-8、``ensure_ascii=False``、缩进 2）。
 
-    临时文件名带 pid + 线程 ident（进程内唯一，避免两线程互相截断），原子
+    临时文件名带 pid + 进程级唯一序号（进程内唯一，避免两线程互相截断），原子
     切换走基础设施层共享原语 `replace_with_retry()`：Windows 上目标文件正被
     另一个 replace 独占时，落败方会拿到 `PermissionError: [WinError 5]`，由原语
     做有限次退避重试（重试耗尽仍原样抛出，不吞错）。
@@ -247,7 +246,7 @@ def write_v1_heartbeat(path: str, aggregate: Dict[str, Any], **kwargs) -> Dict[s
     folder = os.path.dirname(target)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    tmp = "%s.tmp-%d-%d" % (target, os.getpid(), threading.get_ident())
+    tmp = unique_tmp_path(target)
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(heartbeat, handle, ensure_ascii=False, indent=2)
         handle.flush()

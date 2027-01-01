@@ -23,6 +23,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
+from ..infrastructure.persistence import unique_tmp_path
 from ..lifecycle.process import IS_WINDOWS, normalize_path, process_identity, _pid_alive
 
 SCHEMA_VERSION = 2
@@ -96,7 +97,7 @@ def _atomic_write(path: str, data: Any, *, replace_attempts: int = 12,
     "两个协调器都没拿到租约" 的假象。
     这里做有限次退避重试；仍失败则原样抛出（不吞错）。
     """
-    tmp = path + f".tmp-{os.getpid()}-{threading.get_ident()}"
+    tmp = unique_tmp_path(path)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
         f.flush()
@@ -118,7 +119,7 @@ def _atomic_write(path: str, data: Any, *, replace_attempts: int = 12,
 def _atomic_write_text(path: str, text: str, *, replace_attempts: int = 12,
                        replace_backoff_sec: float = 0.01) -> None:
     """纯文本原子写（fence.ctr 用），与 _atomic_write 同样的 WinError 5 退避重试。"""
-    tmp = path + f".tmp-{os.getpid()}-{threading.get_ident()}"
+    tmp = unique_tmp_path(path)
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
         f.flush()

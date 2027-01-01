@@ -16,14 +16,13 @@ from __future__ import annotations
 
 import json
 import os
-import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from ..infrastructure.persistence import replace_with_retry
+from ..infrastructure.persistence import replace_with_retry, unique_tmp_path
 
 SCHEMA_VERSION = 2
 
@@ -312,7 +311,7 @@ class LifecycleMachine:
         if not self.state_path:
             return
         os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
-        tmp = "%s.tmp-%d-%d" % (self.state_path, os.getpid(), threading.get_ident())
+        tmp = unique_tmp_path(self.state_path)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"schema_version": SCHEMA_VERSION, "server": self.server.to_dict(),
                        "model": self.model.to_dict(), "model_key": self.model_key},
