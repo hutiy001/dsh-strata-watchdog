@@ -1,0 +1,300 @@
+name: CI
+
+# ============================================================================
+# DSH STRATA 守夜人 V2.1 —— 阶段 H：CI 与回归门禁
+#
+# 锁的总目标（规范 §16 / §17）：
+#   * §16 G1 架构：依赖方向、模块边界、启动入口、ADR（architecture-gate job）
+#   * §16 G2 静态检查：Python/Node 语法全量可编译
+#   * §16 G3 单元测试：状态机、租约、fencing、命令、WAL
+#   * §16 G4 协议契约：插件自检（4 工具 + 1 命令）+ 配置/状态契约
+#   * §16 G8 上下文：块折叠/压缩语义（两个 strata selftest）
+#   * §16 G10 部署：仓库 ↔ 部署位哈希对账（CI 内只对「按部署布局搭出的舞台」对账）
+#   * ADR-011 §3：`_local_guardrails` 4 个 V1 冻结文件一字不改（冻结面哈希闸）
+#
+# 平台策略（重要，不要改成单平台）：
+#   本产品是 **Windows-only**：
+#     - watchdog/lifecycle/process.py:28、watchdog/resources/gpu_coordinator.py:40、
+#       watchdog/scripts/watchdog_service.py:106 都用 ctypes.WinDLL("kernel32")；
+#     - ctypes 只在 os.name == "nt" 时才定义 WinDLL（CPython Lib/ctypes/__init__.py:409-411）
+#       → POSIX 上连 import 都会 AttributeError；
+#     - watchdog/tests/test_gpu_coordinator.py 的 4 个用例要求「真实进程身份」
+#       （process_identity 依赖 kernel32 → 非 Windows 返回 None）→ POSIX 上必然失败。
+#   所以：**Windows 腿 = 权威腿**（完整 unittest + 两个 strata selftest + 部署布局），
+#        **Linux 腿 = 平台中立面**（语法编译、剔除 Windows-only 用例后的单元测试、
+#        搭台可用性、冻结面闸）。任何「只留 Linux」或「只留 Windows」的简化都会漏门禁。
+#
+# 明确 **不在** CI 里跑的东西（它们会碰真实部署位，属实机验收项）：
+#   watchdog/scripts/upgrade.ps1、backup.ps1、rollback.ps1
+#   → 见 docs/design/ci-and-gates.md「CI 不覆盖」清单与规范 §17 实机验收。
+# ============================================================================
+
+on:
+  push:            # 覆盖所有分支（含 feature/*），PR 前置检查
+  pull_request:    # PR 门禁
+  workflow_dispatch: # 手动触发（复跑/排障）
+
+# 权限最小：只读仓库内容，不写、不发 issue、不动 secrets
+permissions:
+  contents: read
+
+# 同分支/同 PR 的新提交取消旧跑，避免过期结论当门禁
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ==========================================================================
+  # 1) 冻结面哈希闸（ADR-011 §3）—— **fail-fast 第一道闸**
+  #    锁的是：V1 冻结的 4 个共享护栏文件必须逐字节未变，且目录里不许偷偷加 .py。
+  #    为什么要放最前：冻结面一旦被改动，后面所有 job 的结论都失去意义
+  #    （下游 job 全部 needs: frozen-surface → 冻结面一红，后续根本不启动）。
+  # ==========================================================================
+  frozen-surface:
+    name: 冻结面哈希闸（ADR-011 §3）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python 3.12（与规范 §17.1 实机基线一致）
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 冻结面闸：4 个 V1 文件 SHA256 + 字节数双校验；清单外 .py → FAIL
+      - name: 校验冻结面（缺文件 / 哈希不符 / 多余文件 三类分别报告）
+        run: python watchdog/scripts/check_frozen_surface.py
+
+      # 机器可读副本：留给 CI 日志与外部看板做趋势留痕
+      - name: 冻结面机器可读结果
+        if: always()
+        run: python watchdog/scripts/check_frozen_surface.py --json
+
+  # ==========================================================================
+  # 1b) G1 架构门禁 —— 依赖方向 / 无循环依赖 / 模块边界 / 启动入口 / ADR 齐备
+  #     （配套 watchdog/scripts/check_architecture.py，阶段 H 与同事并行交付）
+  #     放独立 job：G1 是**结构**门禁，红了说明代码组织本身坏了，
+  #     与「测试用例失败」要分开看，不要混在 python-tests 里丢失信号。
+  # ==========================================================================
+  architecture-gate:
+    name: 架构门禁（G1）
+    needs: frozen-surface
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 架构门禁（依赖方向 / 无循环依赖 / ADR 齐备）
+        run: python watchdog/scripts/check_architecture.py
+
+      - name: 架构门禁机器可读结果
+        if: always()
+        run: python watchdog/scripts/check_architecture.py --json
+
+  # ==========================================================================
+  # 2) Python 单元测试 + 语法静态检查（规范 §16 G2 / G3）
+  #    锁的是：状态机、租约、fencing、命令、WAL、上下文压缩、GPU 协调逻辑。
+  #    Windows 腿 = 权威（完整跑）；Linux 腿 = 平台中立面（剔除 4 个 Windows-only 用例）。
+  # ==========================================================================
+  python-tests:
+    name: Python 单元测试（${{ matrix.os }}）
+    needs: frozen-surface        # fail-fast：冻结面不过 → 本 job 不启动
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false           # 两条腿都要出结果：失败时要看是平台问题还是真回归
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # G2 静态检查：全仓 Python 语法可编译（含 watchdog/scripts 与 tests）
+      - name: 语法全量编译（G2）
+        run: python -m compileall -q watchdog
+
+      # G3 单元测试：Windows 腿 —— 权威完整跑
+      - name: 单元测试（完整，权威腿）
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s watchdog/tests -p "test_*.py" -v
+
+      # G3 单元测试：Linux 腿 —— 剔除「需要真实 Windows 进程身份」的用例
+      # 这 4 个用例依赖 kernel32（ADR-005 进程身份 / ADR-003 GPU fencing 的活进程判定），
+      # POSIX 上 process_identity() 返回 None，无法验证 → 由 Windows 腿负责。
+      # 名单是显式登记的：以后新增 Windows-only 用例若忘记登记，Linux 腿会红（这是有意的）。
+      - name: 单元测试（POSIX 腿，剔除 Windows-only 进程身份用例）
+        if: runner.os == 'Linux'
+        run: |
+          python - <<'PY'
+          import os, sys, unittest
+
+          WINDOWS_ONLY = {
+              "test_expired_lease_live_process_quarantines",
+              "test_identity_double_check",
+              "test_multithreaded_acquire_single_winner",
+              "test_reap_marks_quarantine_for_live_expired",
+          }
+
+          loader = unittest.TestLoader()
+          suite = loader.discover(start_dir=os.path.join("watchdog", "tests"), pattern="test_*.py")
+
+          def flatten(s):
+              for t in s:
+                  if isinstance(t, unittest.TestSuite):
+                      yield from flatten(t)
+                  else:
+                      yield t
+
+          skipped, kept = [], []
+          for t in flatten(suite):
+              name = t.id().rsplit(".", 1)[-1]
+              (skipped if name in WINDOWS_ONLY else kept).append(t)
+
+          print("PLATFORM-SKIP（需 Windows 腿/实机验证）：%d 项" % len(skipped))
+          for t in skipped:
+              print("  - %s" % t.id())
+
+          res = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(kept))
+          sys.exit(0 if res.wasSuccessful() else 1)
+          PY
+
+  # ==========================================================================
+  # 3) 插件自检（规范 §16 G4 协议契约 / ADR-011 §3 双项目回归的插件侧）
+  #    锁的是：4 工具 + 1 命令的注册/注销、输出 schema、就绪红线（resident 而非 value）、
+  #            压缩策略边界、清单/patch/locale/文档自洽。
+  #    平台中立：index.js / selftest.mjs 只用 Node 内置模块，无机器相关默认路径。
+  #    注意：**不跑 npm ci**（package.json 无 dependencies 字段、无 lock 文件）。
+  # ==========================================================================
+  plugin-selftest:
+    name: 插件自检（Node 20）
+    needs: frozen-surface
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # G2 静态检查（Node 侧）：语法先过，再谈行为
+      - name: Node 语法检查
+        run: |
+          node --check index.js
+          node --check selftest.mjs
+
+      # G4 协议契约：插件行为自检（21 项）
+      - name: 插件自检（selftest.mjs）
+        run: node selftest.mjs
+
+  # ==========================================================================
+  # 4) 部署布局 + strata 双项目回归 + 仓库↔舞台哈希对账
+  #    锁的是：ADR-011 §3 的「部署布局契约」——两个 strata selftest 必须按
+  #            SKILL_DIR / SKILL_DIR.parent/_local_guardrails / SKILL_DIR/config.json
+  #            解析路径才有意义；仓库内直跑必然失败（布局问题，不是代码缺陷）。
+  #    同时用 verify-deploy-parity.ps1 对「按部署布局搭出的舞台」做哈希对账
+  #    （= 搭台一致性 + 脚本本身可用性）。**真实部署位对账必须在 Windows 实机跑**，
+  #    CI 上没有真实部署位，详见 docs/design/ci-and-gates.md。
+  # ==========================================================================
+  deploy-layout:
+    name: 部署布局舞台 + strata 回归（${{ matrix.os }}）
+    needs: frozen-surface
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 准备 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # 搭台：scripts/*.py → <stage>/<skill>/scripts/；_local_guardrails/*.py →
+      #       <stage>/_local_guardrails/；config.example.json → <stage>/<skill>/config.json
+      # 搭完自动跑两个 selftest 并透传退出码（Windows 腿 = 权威 23/23 + 82/82）
+      - name: 搭部署布局舞台并跑两个 strata selftest
+        run: >
+          python watchdog/scripts/stage_deploy_layout.py
+          --dest "${{ runner.temp }}/v21-deploy-stage"
+          --run-selftests
+
+      # Linux 腿：两个 selftest 因 ctypes.WinDLL 在 POSIX 不可用 → 被标为
+      # SKIPPED_PLATFORM（不是失败）。这里显式把「平台限制」喊出来，避免绿灯被误读。
+      - name: 平台限制说明（POSIX 腿：strata selftest 依赖 Windows kernel32）
+        if: runner.os == 'Linux'
+        run: |
+          echo "::notice title=平台限制::两个 strata selftest 依赖 Windows kernel32（watchdog_service.py 模块级 ctypes.WinDLL），POSIX 上不可运行；权威结论看 Windows 腿。"
+          test -f "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot/scripts/selftest_strata_blocks.py"
+          test -f "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot/scripts/selftest_strata_compact_sync.py"
+          test -f "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot/config.json"
+          test -f "${{ runner.temp }}/v21-deploy-stage/_local_guardrails/guardrails.py"
+
+      # G10 部署门禁的 CI 形态：仓库 ↔ 舞台 哈希对账（pwsh 在 GitHub runner 上自带）
+      # 注意：这里对的是「按部署布局搭出的舞台」，**不是真实部署位**。
+      - name: 仓库 ↔ 舞台 哈希对账（verify-deploy-parity.ps1）
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -ExecutionPolicy Bypass -File
+          watchdog/scripts/verify-deploy-parity.ps1
+          -SkillDir "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot"
+          -SourceRoot "${{ github.workspace }}/watchdog"
+          -Json
+
+      # 机器可读副本（stdout 纯 JSON，人类提示走 stderr）
+      - name: 舞台对账机器可读结果
+        if: always()
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -ExecutionPolicy Bypass -File
+          watchdog/scripts/verify-deploy-parity.ps1
+          -SkillDir "${{ runner.temp }}/v21-deploy-stage/strata-local-autopilot"
+          -SourceRoot "${{ github.workspace }}/watchdog"
+          -Json -Quiet
+
+  # ==========================================================================
+  # 5) 汇总闸：把所有 job 的结论收成 **一个** 稳定的状态检查名
+  #    （required status check 用它，避免 job 名随矩阵变化导致分支保护失配）
+  # ==========================================================================
+  gate:
+    name: CI 汇总闸
+    needs: [frozen-surface, architecture-gate, python-tests, plugin-selftest, deploy-layout]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 汇总各 job 结论
+        run: |
+          echo "frozen-surface  : ${{ needs.frozen-surface.result }}"
+          echo "architecture-gate: ${{ needs.architecture-gate.result }}"
+          echo "python-tests    : ${{ needs.python-tests.result }}"
+          echo "plugin-selftest : ${{ needs.plugin-selftest.result }}"
+          echo "deploy-layout   : ${{ needs.deploy-layout.result }}"
+          if [ "${{ needs.frozen-surface.result }}" != "success" ] || \
+             [ "${{ needs.architecture-gate.result }}" != "success" ] || \
+             [ "${{ needs.python-tests.result }}" != "success" ] || \
+             [ "${{ needs.plugin-selftest.result }}" != "success" ] || \
+             [ "${{ needs.deploy-layout.result }}" != "success" ]; then
+            echo "::error title=CI 汇总闸::存在失败或跳过的 job（fail-fast：冻结面不过时下游会被跳过）"
+            exit 1
+          fi
+          echo "CI 汇总闸通过"

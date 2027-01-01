@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "surface": "ADR-011 frozen shared guardrails",
+  "updated_at": "2027-01-02",
+  "surface_dir": "watchdog/_local_guardrails",
+  "note": "files = ADR-011 §3 冻结清单：4 个 V1 共享护栏文件必须逐字节不改（sha256 + bytes 双校验）。extra_allowed = V2 新增共享文件白名单：允许存在但不校验哈希；清单外的 .py 一律 FAIL（防偷偷加文件）。",
+  "files": {
+    "compact_archive.py": {
+      "sha256": "ab5e5b3d91a3d9bcf11e63548ac87ff6071f2e4881fa39241e7fa21ad35aea01",
+      "bytes": 14120
+    },
+    "compact_blocks.py": {
+      "sha256": "093db8bfe6a42ebae4d8e34f7e1d00869607a1c6ab3f5854fa37a1d6cfff7659",
+      "bytes": 20212
+    },
+    "external_state.py": {
+      "sha256": "579223621d6b20f8996c13215268a9f4526dec77b726563f7e05e8beefacc68a",
+      "bytes": 76562
+    },
+    "guardrails.py": {
+      "sha256": "7cfe577853738617bb8606b62457e6bbde98fe4f7145db8e7fdf9a9b571a83b0",
+      "bytes": 15711
+    }
+  },
+  "extra_allowed": [
+    "compact_gate.py",
+    "compact_recall.py"
+  ]
+}
