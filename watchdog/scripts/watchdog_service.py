@@ -33,6 +33,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 CONFIG_PATH = SKILL_DIR / "config.json"
@@ -461,6 +462,64 @@ def merged_models(upstream: dict) -> dict:
     out["object"] = "list"
     out["data"] = data
     return out
+
+
+def codex_models_catalog() -> dict:
+    """给 Codex（桌面端 / CLI）的模型目录，Codex 原生 ModelInfo 结构。
+
+    Codex 的模型管理器只解析 {"models":[ModelInfo...]}；OpenAI 风格的
+    {"object":"list","data":[...]} 会让它报 failed to decode models response。
+    这里只列每个 STRATA 模型的主 id（不列别名，避免选择器里一堆重复项），
+    请求仍由代理 pick_model 把 id/别名映射到同一个模型。
+    """
+    table = model_table()
+    default_key = str((current_cfg().get("models") or {}).get("default") or "")
+    ordered = sorted(table.items(), key=lambda kv: (kv[0] != default_key,))
+    out = []
+    for idx, (key, item) in enumerate(ordered, start=1):
+        ctx = int(item.get("ctx_size") or 131072)
+        names = model_names(key, item)
+        pretty = next((str(n) for n in names
+                       if str(n) != key and any(ch.isalpha() for ch in str(n))), key)
+        out.append({
+            "slug": key,
+            "display_name": f"{pretty} (STRATA)",
+            "description": "STRATA 本地模型（Qwen4，通过本机 OpenAI Responses 兼容代理）",
+            "default_reasoning_level": "low",
+            "supported_reasoning_levels": [
+                {"effort": "low", "description": "快速响应"},
+                {"effort": "medium", "description": "平衡速度与深度"},
+                {"effort": "high", "description": "更深入的推理"},
+            ],
+            "shell_type": "unified_exec",
+            "visibility": "list",
+            "supported_in_api": True,
+            "priority": idx,
+            "support_verbosity": False,
+            "default_verbosity": None,
+            "availability_nux": None,
+            "upgrade": None,
+            "apply_patch_tool_type": None,
+            "default_reasoning_summary": "none",
+            "web_search_tool_type": "text",
+            "truncation_policy": {"mode": "tokens", "limit": 10000},
+            "supports_image_detail_original": False,
+            "context_window": ctx,
+            "max_context_window": ctx,
+            "experimental_supported_tools": [],
+            "input_modalities": ["text"],
+            "supports_search_tool": False,
+            "use_responses_lite": False,
+            # Codex 要求每个目录项带基础系统提示（新字段 model_messages.instructions_template
+            # 或旧字段 base_instructions 二选一；只给旧字段也会被它提升到新字段）。
+            "base_instructions": (
+                "You are Codex, a coding agent running locally on the user's machine. "
+                "Work with the user in their workspace. Use the tools provided to inspect "
+                "files, edit code, and run commands when needed. Answer in the user's "
+                "language. Be concise and accurate; never claim an action you did not perform."
+            ),
+        })
+    return {"models": out}
 
 
 def ready_ok(port: int, timeout: float = 2.0) -> bool:
@@ -1740,7 +1799,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
         if (method in ("GET", "HEAD")
                 and path.split("?")[0].rstrip("/").endswith("/v1/models")
                 and proxy.get("wake_on_models_probe")):
-            self._send(200, json.dumps(merged_models({"data": []})).encode())
+            if parse_qs(urlsplit(path).query).get("client_version"):
+                # Codex 模型目录探针：必须回它自己的 {"models":[ModelInfo...]} 结构。
+                payload = codex_models_catalog()
+            else:
+                payload = merged_models({"data": []})
+            self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             LAST_RELAY["at"] = time.time()
             return
 
