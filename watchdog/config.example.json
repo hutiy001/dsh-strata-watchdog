@@ -41,11 +41,18 @@
     "hotload_on_paths": [
       "/v1/chat/completions",
       "/v1/completions",
+      "/v1/responses",
       "/v1/messages",
       "/chat/completions",
       "/completion"
     ],
     "wake_on_models_probe": true,
+    "codex_trim_app_tools": {
+      "enabled": true,
+      "prefixes": [
+        "mcp__codex_apps__"
+      ]
+    },
     "auto_compact": {
       "enabled": true,
       "trigger_ratio": 0.9,
