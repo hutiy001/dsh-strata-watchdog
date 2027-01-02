@@ -1,0 +1,78 @@
+{
+  "section": "17.5.4",
+  "ts": "20270102-115804",
+  "deployed": "C:\\Users\\Administrator\\.workbuddy\\skills\\strata-local-autopilot",
+  "all_pass": true,
+  "checks": [
+    {
+      "id": "C1-frozen-single-critical-event",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "frozen": true,
+        "critical_events": 1,
+        "repeated_quiet": true
+      }
+    },
+    {
+      "id": "C2-frozen-gates-engine",
+      "pass": true,
+      "detail": {
+        "skipped": "capacity_frozen",
+        "wal_sessions": [],
+        "capacity_frozen_stat": 1,
+        "allow_compaction": false,
+        "allow_cache_writes": false
+      }
+    },
+    {
+      "id": "C4a-cache-write-frozen",
+      "pass": true,
+      "detail": {
+        "cache_file_exists": false,
+        "mem_hit": true,
+        "write_frozen_stat": 1
+      }
+    },
+    {
+      "id": "C3-recovered-unfrozen",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "frozen": false,
+        "recovered_events": 1,
+        "second_skipped": null,
+        "wal_sessions_after": [
+          "s1754-recovered.jsonl"
+        ]
+      }
+    },
+    {
+      "id": "C4b-cache-write-resumed",
+      "pass": true,
+      "detail": {
+        "cache_file_exists": true
+      }
+    },
+    {
+      "id": "C5-logdir-unwritable-degrades",
+      "pass": true,
+      "detail": {
+        "threw": null,
+        "frozen": true,
+        "notes_fired": true,
+        "events_while_denied": 0,
+        "events_after_restore": 2
+      }
+    },
+    {
+      "id": "C6-protect-listed-and-intact",
+      "pass": true,
+      "detail": {
+        "listed": 3,
+        "expected": 3,
+        "intact": true
+      }
+    }
+  ]
+}
