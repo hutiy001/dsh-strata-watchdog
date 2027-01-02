@@ -1,0 +1,20 @@
+{
+  "idle_timeout": 40,
+  "loaded": true,
+  "vram_loaded": 9375,
+  "stream_sec": 65.8,
+  "chunks": 7806,
+  "lease_hold_seen": true,
+  "lease_hold_samples": 0,
+  "unload_during_inference": false,
+  "unloaded_after": true,
+  "vram_after_unload": 585,
+  "fsm_tail": [
+    "wait_resource",
+    "load",
+    "resident",
+    "inference_ready",
+    "unload",
+    "unloaded"
+  ]
+}
