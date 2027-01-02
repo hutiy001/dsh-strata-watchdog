@@ -1,0 +1,18 @@
+﻿{
+    "started":  "2027-01-02T11:08:43.4182834+08:00",
+    "stopped":  true,
+    "holder_pid":  28564,
+    "holder_listening":  true,
+    "holder_killed":  true,
+    "holder_exit_code":  1,
+    "recovered":  true,
+    "after_recovery":  {
+                           "hb_running":  true,
+                           "hb_healthy":  true,
+                           "server_pid":  12512,
+                           "stray_python":  0,
+                           "strata_count":  1
+                       },
+    "stopped_again":  true,
+    "finished":  "2027-01-02T11:10:04.7706634+08:00"
+}

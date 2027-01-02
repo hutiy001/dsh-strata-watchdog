@@ -46,7 +46,8 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 | # | 条目 | 状态 | 证据/备注 |
 |---|------|------|-----------|
 | 5.1 | 分别终止 Supervisor、STRATA Server 和引擎，验证识别、恢复或安全停止 | PARTIAL | 进程级仿真（test_acceptance_s17_sim, commit f61eff1）：Application 子进程硬杀后新实例恢复——残留 STARTING/LOADING→FAILED/UNKNOWN 不跳 READY✓、干净 STOPPED→恢复 STOPPED/UNLOADED✓、admin token 跨重启一致✓。真实引擎/Supervisor 终止：NOT RUN |
-| 5.2 | 模拟端口占用、模型加载失败、GPU 显存不足、状态/配置损坏和权限不足 | PARTIAL | 端口占用：部署布局仿真实测（WinError 10013，V2 装配失败→回落 V1，无双重绑定）✓；配置损坏：test_app_bootstrap 坏配置抛异常 ✓；其余 NOT RUN |
+| 5.2 | 模拟端口占用、模型加载失败、GPU 显存不足、状态/配置损坏和权限不足 | PARTIAL | **端口占用（真机，2027-01-02 11:08，PASS）**：s17-fault-b3.ps1（WMI 脱离宿主 Job 运行）——停稳→子进程持 11501（netstat 实占）→写 start：**3s 内占用者被 reap_orphans（runner.py:407-430）kill_tree（taskkill /F，exit=1）清理**（V1 :364「清理上一任遗留」遗留语义：内部端口属守夜人专有，非托管占用者整树清除，之后引擎正常启动）；36s 恢复 healthy；恢复后零游离 python / strata 仅 1（受管）；收尾停机干净。全程 81s 无悬挂无残尸。证据：s17-fault-b3-results.json + s17-fault-b3-trace.log。**测试方法教训**：观察脚本自己持端口会被 reap 误杀（宿主 Job 团灭假象，b/b2 两轮踩坑），须子进程持端口。runner.py:750-754「仍占→放弃启动 PORT_OCCUPIED」路径由 test_runner.py mock port_busy=True 单测覆盖（真机造不可杀占用者需提权/SYSTEM，未做）。配置损坏：test_app_bootstrap 坏配置抛异常 ✓；模型加载失败/GPU 显存不足/权限不足：NOT RUN |
+| 5.2a | （5.2 附属）进程终止识别与恢复——真机 | PARTIAL | **kill serve（真机，2027-01-02 10:35）**：kill 掉 server_pid 后 heartbeat running=false（检测✓），runner 服务环自动重载（恢复✓，重载 103406/103728 两轮日志）。kill strata 引擎（隔离/崩溃路径）由引擎自身 Monitor+租约机制覆盖，真机注入与 17.3.6/17.3.7 合并执行 |
 | 5.3 | 验证非授权来源不能执行管理命令；验证敏感信息脱敏 | PASS | 仿真布局（f61eff1）+ **真机回环实拉（2027-01-02 09:36）**：admin API 127.0.0.1:11502（pid 19408），对 token `/admin/v2/status` 200 全量快照（数据面 metrics/leases 真实数据、无 token 泄漏），无 token 401✓。非回环真实来源实测仍待外机 |
 | 5.4 | 模拟磁盘空间不足和日志目录不可写，确认状态安全、容量保护和告警 | NOT RUN | |
 | 5.5 | 记录每项测试的时间、环境、操作、预期、实际、日志/证据和结论 | 持续 | 本台账即载体 |
