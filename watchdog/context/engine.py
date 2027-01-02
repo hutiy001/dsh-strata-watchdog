@@ -126,7 +126,9 @@ class ContextEngine:
                  tokenizer: Optional[Callable[[str], List[int]]] = None,
                  model_ctx_fn: Optional[Callable[[str], int]] = None,
                  clock: Callable[[], float] = time.time,
-                 instance_id: str = "") -> None:
+                 instance_id: str = "",
+                 capacity_gate: Optional[Callable[[], bool]] = None,
+                 cache_write_allowed_fn: Optional[Callable[[], bool]] = None) -> None:
         self.root = os.path.abspath(root)
         self.config = config or {}
         self.policy = policy or CompactPolicy.from_config(self.config)
@@ -136,6 +138,14 @@ class ContextEngine:
         self.model_ctx_fn = model_ctx_fn
         self._clock = clock
         self.instance_id = instance_id or ("ctx-%s" % uuid.uuid4().hex[:8])
+        # §14 容量保护：capacity_gate=False 时冻结**新压缩事务**（规范化照常，
+        # 原会话照常推理）；cache_write_allowed_fn=False 时摘要缓存停落盘。
+        # 回调异常一律按「允许」处理 —— 闸门故障不许挡推理主链路。
+        self._capacity_gate = capacity_gate
+        self._cache_write_allowed_fn = cache_write_allowed_fn
+        self.stats = {"transactions": 0, "committed": 0, "aborted": 0,
+                      "recovered": 0, "recalls": 0, "skipped": 0,
+                      "normalized": 0, "capacity_frozen": 0}
 
         fsync = self.policy.fsync_mode != "fast"
         self.wal = WriteAheadLog(os.path.join(self.root, "wal"),
@@ -151,9 +161,6 @@ class ContextEngine:
         self.locks = SessionLocks()
         self._summarizers: Dict[str, Summarizer] = {}
         self._guard = threading.Lock()
-        self.stats = {"transactions": 0, "committed": 0, "aborted": 0,
-                      "recovered": 0, "recalls": 0, "skipped": 0,
-                      "normalized": 0}
 
     # ------------------------------------------------------------ 摘要器
 
@@ -171,6 +178,7 @@ class ContextEngine:
                     timeout_sec=self.policy.summary_timeout_sec,
                     summary_input_max_tokens=self.policy.summary_input_max_tokens,
                     clock=self._clock,
+                    cache_write_allowed_fn=self._cache_write_allowed_fn,
                 )
                 self._summarizers[key] = item
             return item
@@ -395,6 +403,22 @@ class ContextEngine:
             if merged:
                 info["normalized"] = True
             return CompactOutcome(body=raw, info=info)
+
+        # §14 容量保护：磁盘低于保留水位时冻结**新压缩事务**（规范化已完成，
+        # 原会话照常推理）。与 policy_disabled 同构：不开事务、不留 WAL。
+        if self._capacity_gate is not None:
+            try:
+                compaction_allowed = bool(self._capacity_gate())
+            except Exception:  # noqa: BLE001 — 闸门故障按允许处理
+                compaction_allowed = True
+            if not compaction_allowed:
+                self.stats["skipped"] += 1
+                self.stats["capacity_frozen"] = int(
+                    self.stats.get("capacity_frozen") or 0) + 1
+                info = {"skipped": "capacity_frozen"}
+                if merged:
+                    info["normalized"] = True
+                return CompactOutcome(body=raw, info=info)
 
         ctx = int(ctx_size or self.ctx_size(model))
         budget = self.policy.budget(ctx, max_tokens)

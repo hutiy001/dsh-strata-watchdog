@@ -261,7 +261,8 @@ class Summarizer:
                  max_tokens: int = 1024,
                  timeout_sec: float = 180.0,
                  summary_input_max_tokens: int = 60000,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time,
+                 cache_write_allowed_fn: Optional[Callable[[], bool]] = None):
         self.model = model
         self.summarize_fn = summarize_fn
         self.cache_path = cache_path
@@ -269,6 +270,9 @@ class Summarizer:
         self.timeout_sec = float(timeout_sec)
         self.summary_input_max_tokens = int(summary_input_max_tokens)
         self._clock = clock
+        # §14 容量保护：磁盘不足时停摘要缓存**落盘**（内存缓存保留，读不受影响）。
+        # 回调异常按「允许」处理 —— 闸门故障不许冻结摘要主链路。
+        self._cache_write_allowed_fn = cache_write_allowed_fn
         self._lock = threading.Lock()
         self._cache_mem: Dict[str, str] = {}
         self._cache_mem_max = 256
@@ -316,6 +320,15 @@ class Summarizer:
                     self._cache_mem.pop(stale, None)
         if not self.cache_path:
             return
+        if self._cache_write_allowed_fn is not None:
+            try:
+                allowed = bool(self._cache_write_allowed_fn())
+            except Exception:  # noqa: BLE001 — 闸门故障按允许处理
+                allowed = True
+            if not allowed:
+                self.stats["cache_write_frozen"] = int(
+                    self.stats.get("cache_write_frozen") or 0) + 1
+                return
         try:
             directory = os.path.dirname(os.path.abspath(self.cache_path))
             os.makedirs(directory, exist_ok=True)

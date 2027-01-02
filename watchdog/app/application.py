@@ -64,6 +64,7 @@ class Application:
         self._status: Any = None
         self._runner: Any = None
         self._executor: Any = None
+        self._capacity_stop: Any = None
 
     # ------------------------------------------------------------ 装配
 
@@ -300,9 +301,40 @@ class Application:
         threading.Thread(target=self._admin_api.serve_forever,
                          kwargs={"poll_interval": 0.2}, daemon=True,
                          name="admin-http").start()
+        self._start_capacity_loop()
+
+    def _start_capacity_loop(self) -> None:
+        """§14 周期容量检查线程（间隔 capacity_check_sec，默认 60s）。"""
+        import threading
+
+        capacity = (self._boot.components or {}).get("capacity")
+        if capacity is None:
+            return
+        cfg = self._boot.config.to_dict() if self._boot.config else {}
+        try:
+            interval = float(cfg.get("capacity_check_sec") or 60.0)
+        except (TypeError, ValueError):
+            interval = 60.0
+        if interval <= 0:
+            return
+        self._capacity_stop = threading.Event()
+
+        def _loop() -> None:
+            stop = self._capacity_stop
+            while stop is not None and not stop.wait(interval):
+                try:
+                    capacity.check()
+                except Exception:  # noqa: BLE001 — 周期检查不许影响主链路
+                    pass
+
+        threading.Thread(target=_loop, daemon=True,
+                         name="capacity-check").start()
 
     def stop(self) -> None:
         """停数据面/管理面（引擎进程归 lifecycle 命令路径管，这里不动）。"""
+        stop = getattr(self, "_capacity_stop", None)
+        if stop is not None:
+            stop.set()
         if self._data_plane is not None:
             try:
                 self._data_plane.shutdown()

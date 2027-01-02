@@ -103,7 +103,9 @@ def build_context_service(config: Optional[Dict[str, Any]] = None,
                           tokenizer: Optional[Callable[[str], Any]] = None,
                           note: Optional[Callable[[str], None]] = None,
                           instance_id: str = "",
-                          enabled: Optional[bool] = None) -> ContextService:
+                          enabled: Optional[bool] = None,
+                          capacity_gate: Optional[Callable[[], bool]] = None,
+                          cache_write_allowed_fn: Optional[Callable[[], bool]] = None) -> ContextService:
     """按配置装配 Context Engine 与数据面钩子。
 
     参数
@@ -128,6 +130,8 @@ def build_context_service(config: Optional[Dict[str, Any]] = None,
         tokenizer=tokenizer,
         model_ctx_fn=lambda model: model_ctx_size(config, model),
         instance_id=instance_id,
+        capacity_gate=capacity_gate,
+        cache_write_allowed_fn=cache_write_allowed_fn,
     )
     # 注意：hook 的 enabled 只控制**是否压缩**，不控制**是否规范化**。
     # 关压缩时钩子仍会合并多条 system（否则 Qwen 模板 500），

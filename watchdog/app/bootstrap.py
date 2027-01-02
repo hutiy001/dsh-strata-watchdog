@@ -144,7 +144,45 @@ def bootstrap(config_path: Optional[str] = None, *,
         result.note_warning(w)
     cfg = snap.to_dict()  # 解冻为普通 dict（wiring 按 dict 口径读配置）
 
-    # -- 2. Context Engine -------------------------------------------
+    # -- 2. 事件日志 + 容量保护链（§14 / ADR-010）----------------------
+    # EventLog：有界轮转 JSONL（ADR-010：10 MiB×5），CAPACITY_* 事件与运维
+    # 告警都走它；构造失败只降级（events=None），不许挡启动。
+    from watchdog.infrastructure.event_log import EventLog
+
+    events: Optional[EventLog] = None
+    try:
+        events_dir = os.path.join(runtime, "events")
+        os.makedirs(events_dir, exist_ok=True)
+        events = EventLog(os.path.join(events_dir, "events.jsonl"),
+                          max_bytes=10 * 1024 * 1024, max_files=5,
+                          max_total_bytes=50 * 1024 * 1024, retention_days=14)
+    except Exception as exc:  # noqa: BLE001
+        result.note_degraded("event_log", str(exc))
+    result.components["event_log"] = events
+
+    from watchdog.infrastructure.capacity import (
+        DEFAULT_CHECK_INTERVAL_SEC, DEFAULT_DISK_RESERVE_MIB, CapacityMonitor,
+    )
+
+    try:
+        disk_reserve_mib = int(cfg.get("disk_reserve_mib")
+                               if cfg.get("disk_reserve_mib") is not None
+                               else DEFAULT_DISK_RESERVE_MIB)
+    except (TypeError, ValueError):
+        disk_reserve_mib = DEFAULT_DISK_RESERVE_MIB
+    protect = [os.path.join(runtime, "context", name)
+               for name in ("wal", "archive", "manifests")]
+    capacity = CapacityMonitor([runtime], reserve_mib=disk_reserve_mib,
+                               event_log=events, note=result.note_warning,
+                               protect_paths=protect)
+    result.components["capacity"] = capacity
+    # 启动即检查一次（ADR-010：启动与周期检查）；结果进装配日志。
+    cap_report = capacity.check()
+    result.note_warning("capacity check at startup: %s" % repr(
+        {k: cap_report.get(k) for k in ("ok", "free_bytes", "required_bytes",
+                                        "shortfall_bytes", "frozen", "event")}))
+
+    # -- 3. Context Engine -------------------------------------------
     from watchdog.adapters.strata.summarize import make_summarize_fn
     from watchdog.app.wiring import build_context_service
 
@@ -154,11 +192,13 @@ def bootstrap(config_path: Optional[str] = None, *,
         summarize_fn=make_summarize_fn(summarizer),
         note=result.note_warning,
         instance_id=os.environ.get("DSH_INSTANCE_ID", ""),
+        capacity_gate=capacity.allow_compaction,
+        cache_write_allowed_fn=capacity.allow_summary_cache_writes,
     )
     result.components["summarizer"] = summarizer
     result.components["context"] = ctx_service
 
-    # -- 3. 护栏 / 外置状态 facade（降级安全） ------------------------
+    # -- 4. 护栏 / 外置状态 facade（降级安全） ------------------------
     from watchdog.intelligence.external_state import ExternalStateService
     from watchdog.intelligence.guardrails import GuardrailsService
 

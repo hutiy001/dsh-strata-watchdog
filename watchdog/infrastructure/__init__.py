@@ -40,6 +40,11 @@ from .config import (
     save_config_atomic_report,
     validate_config,
 )
+from .capacity import (
+    DEFAULT_CHECK_INTERVAL_SEC,
+    DEFAULT_DISK_RESERVE_MIB,
+    CapacityMonitor,
+)
 from .diagnostics import (
     Diagnostics,
     merge_diagnostics,
@@ -70,6 +75,7 @@ from .persistence import (
 __all__ = [
     # 子模块
     "config",
+    "capacity",
     "diagnostics",
     "event_log",
     "observability",
@@ -85,6 +91,10 @@ __all__ = [
     "save_config_atomic",
     "save_config_atomic_report",
     "validate_config",
+    # capacity
+    "DEFAULT_CHECK_INTERVAL_SEC",
+    "DEFAULT_DISK_RESERVE_MIB",
+    "CapacityMonitor",
     # persistence
     "atomic_write_bytes",
     "atomic_write_json",

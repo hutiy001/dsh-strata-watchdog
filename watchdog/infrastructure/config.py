@@ -187,6 +187,9 @@ _KNOWN_SCHEMA: Dict[str, Any] = {
         "timeout_sec": None,
         "$note": None,
     },
+    # §14 容量保护：磁盘保留水位（MiB）与周期检查间隔（秒）
+    "disk_reserve_mib": None,
+    "capacity_check_sec": None,
 }
 
 #: 对外暴露的监听地址（§14：不得静默扩大网络暴露，故只警告不改写）
