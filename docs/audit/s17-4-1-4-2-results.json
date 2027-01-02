@@ -1,0 +1,135 @@
+{
+  "ts": "2027-01-02 13:58:32",
+  "passed": 9,
+  "total": 9,
+  "results": [
+    {
+      "name": "T40-start-healthy",
+      "ok": true,
+      "detail": {
+        "start_s": 38.0,
+        "server_pid": 13108,
+        "vram": 9057
+      }
+    },
+    {
+      "name": "T41a-plain-text",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "dur": 0.62,
+        "chars": 82,
+        "usage": {
+          "prompt_tokens": 32,
+          "completion_tokens": 55,
+          "total_tokens": 87
+        },
+        "head": "渐开线齿轮是指齿廓曲线采用渐开线（即一条直线沿固定圆作纯滚动时，线上某一点的轨迹）的齿轮，具有传动比恒定、中心距误差影响"
+      }
+    },
+    {
+      "name": "T41b-multi-turn",
+      "ok": true,
+      "detail": {
+        "status": [
+          200,
+          200
+        ],
+        "answer_head": "蓝鲸7号"
+      }
+    },
+    {
+      "name": "T41c-tool-call",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "emitted": true,
+        "shape_ok": true,
+        "tc_name": "get_weather",
+        "args": "{\"city\":\"北京\"}",
+        "content_head": ""
+      }
+    },
+    {
+      "name": "T41d-long-text",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "dur": 0.98,
+        "prompt_tokens": 1384,
+        "answer_head": "第9段的关键数字是 **103**。"
+      }
+    },
+    {
+      "name": "T41e-concurrent-x3",
+      "ok": true,
+      "detail": {
+        "wall": 1.42,
+        "results": [
+          {
+            "status": 200,
+            "dur": 0.58,
+            "chars": 96
+          },
+          {
+            "status": 200,
+            "dur": 0.99,
+            "chars": 63
+          },
+          {
+            "status": 200,
+            "dur": 1.42,
+            "chars": 66
+          }
+        ]
+      }
+    },
+    {
+      "name": "T42a-long-sse",
+      "ok": true,
+      "detail": {
+        "chunks": 2937,
+        "ttft": 0.021,
+        "finish": "length",
+        "dur": 21.88,
+        "int_p50": 0.0001,
+        "int_p95": 0.0079,
+        "aborted": false
+      }
+    },
+    {
+      "name": "T42b-mid-stream-abort-cleanup",
+      "ok": true,
+      "detail": {
+        "abort": {
+          "closed_at_chunk": 15,
+          "ttft": 0.021363600011682138,
+          "dur": 0.28,
+          "aborted": true
+        },
+        "new_req_status": 200,
+        "new_req_dur": 0.15,
+        "unknown_protected": 2,
+        "blocking": 2
+      }
+    },
+    {
+      "name": "T42c-eos-close-no-protection",
+      "ok": true,
+      "detail": {
+        "stream": {
+          "chunks": 103,
+          "ttft": 0.02,
+          "finish": "stop",
+          "dur": 1.08
+        },
+        "new_leases": [
+          {
+            "state": "RELEASED",
+            "upstream": "closed"
+          }
+        ]
+      }
+    }
+  ]
+}
