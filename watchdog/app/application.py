@@ -212,12 +212,25 @@ class Application:
         # 会把 heartbeat/request.json 写错位置，DSH 侧工具将读不到，实机验收抓出）。
         from watchdog.app.bootstrap import skill_dir as _boot_skill_dir
         runner_skill_dir = self._skill_dir_override or str(_boot_skill_dir())
+
+        def _lease_snapshot_for_runner() -> Dict[str, Any]:
+            """runner 的租约探测：数据面租约管理器 blocking 计数（§E 推理租约保护）。"""
+            dp = self._data_plane
+            if dp is None:
+                return {"blocking_count": 0}
+            try:
+                mgr = dp.dp_config.lease_manager
+                return mgr.snapshot() if mgr is not None else {"blocking_count": 0}
+            except Exception:  # noqa: BLE001 — 探测失败按无租约处理
+                return {"blocking_count": 0}
+
         self._runner = EngineRunner(
             self._config_path,
             skill_dir=runner_skill_dir,
             lifecycle=self._lifecycle,
             server_probe=lambda: _tcp_probe(up_host, up_port),
             model_status_probe=self._status.probe,
+            lease_probe=_lease_snapshot_for_runner,
             note=self._boot.note_warning,
             instance_id=self._instance_id,
         )

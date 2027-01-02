@@ -118,6 +118,41 @@ class ModelTableTests(_RunnerHarness):
         self.assertEqual(srv["python"], "py.exe")          # 同上
 
 
+class LeaseGuardTests(_RunnerHarness):
+    """§E：推理租约保护——idle-timeout 卸载必须被 blocking 租约拦下，
+    管理面手动 stop 不受限；§17.4.3 实机验收发现 shutdown() 无租约检查后补齐。"""
+
+    def _mk_with_leases(self, blocking):
+        r = self._mk()
+        r._lease_probe = lambda: {"blocking_count": blocking}
+        return r
+
+    def test_blocking_leases_counts(self):
+        r = self._mk_with_leases(2)
+        self.assertEqual(r.blocking_leases(), 2)
+        r2 = self._mk()  # 未注入 lease_probe → 0
+        self.assertEqual(r2.blocking_leases(), 0)
+
+    def test_idle_timeout_blocked_by_lease(self):
+        r = self._mk_with_leases(1)
+        self._resident(r)
+        out = r.shutdown("idle-timeout")
+        self.assertTrue(out.get("blocked_by_lease"))
+        self.assertIsNone(out.get("kill"))
+        self.assertEqual(r._srv.get("pid"), 4242)  # 进程未被杀
+
+    def test_manual_stop_ignores_lease(self):
+        r = self._mk_with_leases(3)
+        self._resident(r)
+        called = []
+        r.kill_tree = lambda pid: called.append(pid) or "taskkill-ok"
+        r.wait_engines_gone = lambda w: True
+        r.port_busy = lambda p: False
+        out = r.shutdown("request-stopped")  # 管理面手动停：租约不拦
+        self.assertFalse(out.get("blocked_by_lease", False))
+        self.assertEqual(called, [4242])
+
+
 class LoadDecisionTests(_RunnerHarness):
     def test_load_idempotent_when_resident(self):
         r = self._mk()

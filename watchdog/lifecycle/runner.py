@@ -139,6 +139,7 @@ class EngineRunner:
                  lifecycle: Any = None,
                  server_probe: Optional[Callable[[], Dict[str, Any]]] = None,
                  model_status_probe: Optional[Callable[[], Dict[str, Any]]] = None,
+                 lease_probe: Optional[Callable[[], Dict[str, Any]]] = None,
                  note: Optional[Callable[[str], None]] = None,
                  job_name: Optional[str] = None,
                  instance_id: Optional[str] = None,
@@ -153,6 +154,7 @@ class EngineRunner:
         self._lifecycle = lifecycle
         self._server_probe = server_probe
         self._model_status_probe = model_status_probe
+        self._lease_probe = lease_probe
         if skill_dir:
             self._skill_dir = Path(skill_dir)
         else:
@@ -646,8 +648,24 @@ class EngineRunner:
                       srv.get("port"), log_path.name))
         return self.server_state()
 
+    def blocking_leases(self) -> int:
+        """活动推理租约数（数据面 lease_probe 注入；无探测/异常按 0 处理）。"""
+        if self._lease_probe is None:
+            return 0
+        try:
+            snap = self._lease_probe() or {}
+            return int(snap.get("blocking_count") or 0)
+        except Exception:  # noqa: BLE001 — 租约源不可用时不阻塞生命周期动作
+            return 0
+
     def shutdown(self, reason: str) -> Dict[str, Any]:
         """V1 :814 口径：杀树 → 引擎补刀 → 等引擎消失 → 等端口释放 → request.json stopped。"""
+        blocking = self.blocking_leases()
+        if reason == "idle-timeout" and blocking > 0:
+            # §E：推理租约保护——活动推理未结束时禁止自动卸载（管理面手动 stop 不受限）。
+            self._note("idle-timeout 卸载被推理租约阻塞（blocking=%d），本次跳过" % blocking)
+            return {"reason": reason, "blocked_by_lease": True, "kill": None,
+                    "port_freed": None, "engines_gone": None}
         with self._lock:
             pid = self._srv.get("pid")
             port = self.internal_port()
@@ -853,13 +871,22 @@ class EngineRunner:
                     if active:
                         activity = now
                     idle = now - activity
+                    lease_hold = False
                     if auto_unload and idle >= timeout:
-                        with self._lock:
-                            self.shutdown("idle-timeout")
-                        running = False
-                        last_cpu = last_engine_cpu = None
-                        activity = now
-                        idle = 0.0
+                        if self.blocking_leases() > 0:
+                            # §E：推理租约活跃 → 推迟卸载，60s 后复查（activity 回拨到
+                            # 期限前 60s，避免每 3s 重复触发决策与日志）。
+                            lease_hold = True
+                            activity = now - timeout + 60
+                            idle = timeout - 60
+                            self._note("idle 期限已到但推理租约活跃，卸载推迟 60s 复查")
+                        else:
+                            with self._lock:
+                                self.shutdown("idle-timeout")
+                            running = False
+                            last_cpu = last_engine_cpu = None
+                            activity = now
+                            idle = 0.0
                 else:
                     idle = 0.0
                     activity = now
@@ -881,6 +908,7 @@ class EngineRunner:
                     "idle_remaining_sec": round(max(0.0, timeout - idle), 1) if auto_unload else None,
                     "idle_timeout_sec": timeout,
                     "auto_unload_on_idle": auto_unload,
+                    "lease_hold": lease_hold if running else False,
                     "log_path": self._srv.get("log_path"),
                 })
             except Exception as exc:  # noqa: BLE001 — 守夜循环异常不退出（V1 :2236 口径）
