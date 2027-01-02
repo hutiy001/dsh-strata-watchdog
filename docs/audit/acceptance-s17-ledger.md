@@ -45,8 +45,12 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 
 | # | 条目 | 状态 | 证据/备注 |
 |---|------|------|-----------|
-| 5.1 | 分别终止 Supervisor、STRATA Server 和引擎，验证识别、恢复或安全停止 | NOT RUN | 仿真布局可做进程级子集 |
+| 5.1 | 分别终止 Supervisor、STRATA Server 和引擎，验证识别、恢复或安全停止 | PARTIAL | 进程级仿真（test_acceptance_s17_sim, commit f61eff1）：Application 子进程硬杀后新实例恢复——残留 STARTING/LOADING→FAILED/UNKNOWN 不跳 READY✓、干净 STOPPED→恢复 STOPPED/UNLOADED✓、admin token 跨重启一致✓。真实引擎/Supervisor 终止：NOT RUN |
 | 5.2 | 模拟端口占用、模型加载失败、GPU 显存不足、状态/配置损坏和权限不足 | PARTIAL | 端口占用：部署布局仿真实测（WinError 10013，V2 装配失败→回落 V1，无双重绑定）✓；配置损坏：test_app_bootstrap 坏配置抛异常 ✓；其余 NOT RUN |
-| 5.3 | 验证非授权来源不能执行管理命令；验证敏感信息脱敏 | PARTIAL | 脱敏：snapshot() 无 token 单测断言 ✓；非授权来源待仿真布局实测 |
+| 5.3 | 验证非授权来源不能执行管理命令；验证敏感信息脱敏 | PASS（仿真布局） | test_acceptance_s17_sim（f61eff1）：真实 HTTP 往返——无 token 401/错 token 401/对 token 200/命令提交 202 且可查✓；回环门禁拒非回环来源✓；snapshot() 与审计 JSONL 均不含 token✓。**注意：本条在仿真布局闭环（门禁逻辑与传输层为真实代码路径）；非回环真实来源实测仍待实机窗口** |
 | 5.4 | 模拟磁盘空间不足和日志目录不可写，确认状态安全、容量保护和告警 | NOT RUN | |
 | 5.5 | 记录每项测试的时间、环境、操作、预期、实际、日志/证据和结论 | 持续 | 本台账即载体 |
+
+## 附：仿真验收发现的真 bug（已修复）
+
+- **admin hooks 缺失**（commit f61eff1 修复）：`watchdog/app/application.py` 装配 AdminConfig 时未接 status/health/leases 回调，带合法 token 访问 `/admin/v2/status` 返回 404（端点死路）。§17.5.3 验收测试抓出。修复后 hooks：status=StatusService.snapshot()+数据面快照，health=LifecycleService.health()，leases=数据面租约快照。
