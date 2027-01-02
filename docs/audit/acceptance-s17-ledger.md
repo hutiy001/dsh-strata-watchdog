@@ -15,7 +15,7 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 | # | 条目 | 状态 | 证据/备注 |
 |---|------|------|-----------|
 | 2.1 | 备份 V1 配置、runtime、日志、历史归档、计划任务定义和版本信息 | NOT RUN | 待安装窗口执行（ps-scripts 产物 backup_upgrade_rollback.ps1） |
-| 2.2 | 全新安装 V2；检查路径空格、非 ASCII 路径、端口、权限和依赖 | NOT RUN | 依赖 deploy-layout 安装器收尾 |
+| 2.2 | 全新安装 V2；检查路径空格、非 ASCII 路径、端口、权限和依赖 | PARTIAL | 路径实测（2027-01-02）：`%TEMP%\wd 路径 测试\技能 strata-local-autopilot`（含空格+中文）install-watchdog-bom.ps1 EXIT=0（包树 49 .py/10 子包、py_compile、可导入性、config.json 生成全部过），verify-deploy-parity EXIT=0；ASCII 临时路径此前同测通过。端口占用回落：见 5.2。**全新机器依赖安装、真实权限不足场景：NOT RUN** |
 | 2.3 | 验证计划任务账户、登录类型、会话、环境变量和 GPU 访问 | NOT RUN | 需真实迁移窗口 |
 | 2.4 | 重启 Windows、注销/重新登录等目标场景下验证启动和恢复 | NOT RUN | 需重启机器（用户窗口） |
 | 2.5 | 执行 V1 升级；验证工具接口、配置、历史数据和共享路径；失败时验证回滚 | NOT RUN | 需安装窗口 |

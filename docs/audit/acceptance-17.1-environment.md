@@ -13,11 +13,14 @@
 
 ## STRATA（线上现役 V1）
 - 技能目录（线上）：C:\Users\Administrator\.workbuddy\skills\strata-local-autopilot
-- default 模型：qwen4-q6k（model_id=qwen4-q6k，alias 含 strata-Qwen4-Q6K / Qwen4-35B-A3B-Q6K 等）
-- 引擎：strata.exe（shapes/q4_lite 0.1.74），serve：F:/StrataData/components/control/0.1.74.2/serve/server.py
-- 引擎 run config：F:/StrataData/home/strata-qwen4-q6k.json（--max-context 131072 与 ctx_size 一致）
-- tokenizer：F:/AI/models/Qwen4-35B-A3B-Q6_K/pack/tokenizer
-- 模型权重：F:/AI/models/Qwen4-35B-A3B-Q6_K（Q6_K 双分片 ~47 GiB 权重，冷启动实测 58–62 s，startup_timeout_sec=420）
+- default 模型：**qwen4-gsq-rco-uncensored-iq3xs**（alias 含 Qwen4-35B-A3B-GSQ-RCO-Uncensored-IQ3_XXS / uncensored-cvec / strata-uncensored）
+  - 次模型：qwen4-gsq-rco-official-iq3xs（alias 含 Qwen4-35B-A3B / qwen4-q4km-ngramq8 / strata）
+  - 2027-01-02 勘误：早期记录的 qwen4-q6k 已于 2026-12-08 退役（F:\StrataData\home\_retired-20261208-q6k）；以线上 config.json（UTF-8，Python 解析验证）为准
+- 引擎：strata.exe，serve 入口：F:/StrataData/components/control/**0.1.75.2**/serve/server.py（cwd 同目录）
+- 引擎 run config：F:/StrataData/home/strata-qwen4-gsq-rco-uncensored-iq3xs-cvec.json
+- 引擎自带 python：F:/StrataData/components/control/0.1.75.2/python/python.exe
+- tokenizer：F:/AI/models/Qwen4-35B-A3B-GSQ-RCO-Official-IQ3_XXS/pack/tokenizer
+- 模型权重：F:/AI/models/ 下 GSQ-RCO IQ3_XXS 对应目录（冷启动实测 58–62 s，startup_timeout_sec=420）
 - 端口：代理 11500（listen_host=0.0.0.0）→ 内部 11501
 - 生命周期：auto_unload_on_idle=true，idle_timeout_sec=300，service_loop_sec=3，engine_exit_timeout_sec=90，ready_path=/v1/models
 - peer_autostop：→ llama（peer_dir=C:/Users/Administrator/.workbuddy/skills/llama-local-autopilot，peer_internal_port=18081，timeout_sec=150）
