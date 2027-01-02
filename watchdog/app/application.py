@@ -124,12 +124,39 @@ class Application:
         from watchdog.control.commands import CommandDispatcher
 
         commands_dir = os.path.join(str(runtime), "commands")
+
+        # hooks 在此刻全部就绪：lifecycle/status 在上方装配，数据面已建实例。
+        # /status ← StatusService.snapshot() + 数据面快照；/health ← LifecycleService.health()；
+        # /leases ← 数据面租约管理器快照（release_lease 需要 fencing 权威层，随引擎命令路径接线）。
+        def _status_snapshot() -> Dict[str, Any]:
+            out = dict(self._status.snapshot())
+            if self._data_plane is not None:
+                try:
+                    out["data_plane"] = self._data_plane.snapshot()
+                except Exception:  # noqa: BLE001 — 诊断聚合不因单源失败而整体失败
+                    pass
+            return out
+
+        def _leases_snapshot() -> Dict[str, Any]:
+            if self._data_plane is None:
+                return {"leases": [], "active_count": 0, "revision": 0}
+            try:
+                snap = self._data_plane.snapshot().get("leases")
+            except Exception:  # noqa: BLE001
+                snap = None
+            return snap if isinstance(snap, dict) else {"leases": [], "active_count": 0, "revision": 0}
+
         admin = AdminConfig(
             listen_host="127.0.0.1",
             listen_port=(self._admin_port_override if self._admin_port_override is not None
                          else 11502),
             token_file=os.path.join(str(runtime), "admin_token"),
             dispatcher=CommandDispatcher(commands_dir, instance_id=self._instance_id),
+            hooks={
+                "status": _status_snapshot,
+                "health": self._lifecycle.health,
+                "leases": _leases_snapshot,
+            },
             instance_id=self._instance_id or "",
         )
         self._admin_api = AdminApiServer(admin)
