@@ -37,7 +37,7 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 |---|------|------|-----------|
 | 4.1 | 普通文本、多轮对话、工具调用、长文本和并发请求 | NOT RUN | 需真实模型 |
 | 4.2 | 长时间 SSE，确认实时 chunk、首 chunk 延迟、客户端断开和上游清理 | NOT RUN | 需真实模型 |
-| 4.3 | 推理期间触发空闲条件，确认不会卸载；Proxy 崩溃后核查上游活动状态 | NOT RUN | 需真实模型 |
+| 4.3 | 推理期间触发空闲条件，确认不会卸载；Proxy 崩溃后核查上游活动状态 | PASS | 实机（2027-01-02 13:49，脚本 docs/audit/s17-4-3-idle-crash.py，结果 s17-4-3-idle-crash-results.json，**11/11 PASS**）。A 段（idle_timeout=40 + 8000 token 长流 29.2s/3867 chunks）：A1 start 36.0s healthy；A2 首 chunk✓；A3 空闲期限落在推理中 → 10 采样全 running、流不中断、零卸载；**A4 EOS 后 52.0s 自动卸载，VRAM→324 MiB**。B 段（守夜人硬杀）：B1 start 36.0s（server_pid 3260）；B2 首 chunk✓；**B3 taskkill /F pythonw(22036) → STRATA 存活（strata.exe 17000 + strata-vision 9756 + serve 3260 仍在、11501 仍监听、VRAM 9056 MiB、11500 数据面随守夜人消失）**；B4 重启✓；**B5 新守夜人 0s 收养（server_pid 3260 前后不变，adopted=true）**。**过程中抓出真 bug #7 并已修复（commit 168ec6f）**：data_plane 流式转发 EOS 后写终块时客户端已读完关闭（OpenAI SDK 常见行为）→ client_gone 走 resolve_unknown → 600s 保守宽限 → 空闲卸载被无限推迟（A4 首跑 110s 不卸载）。修复：响应循环记 upstream_eof，client_gone 且上游已完整 EOF → resolve_clean("completed_client_closed_after_eos") 按完成释放；流中途中断保持保守 unknown。回归 test_client_disconnect_after_upstream_eof_releases_lease（stub 加 sse_trailer_delay 确定性复现），400 单测全绿，upgrade.ps1 对账一致后复跑验证租约 RELEASED/upstream=closed/blocking=0。诊断脚本 s17-4-3a-debug.py（admin leases/status 轮询）留档 |
 | 4.4 | 构造接近上下文上限的真实会话，检查 Token 统计、摘要质量、归档和召回 | NOT RUN | 需真实模型（与 phase-H-perf 同窗口） |
 | 4.5 | 在压缩事务各阶段进行故障注入，确认原文可恢复、Manifest 不指向不完整版本 | PASS | 实机（2027-01-02 11:40，脚本 docs/audit/s17-4-5-wal-kill-injection.py，结果 s17-4-5-wal-kill-injection-result.json）：五位点 kill 注入 6/6 PASS——P1(PREPARING 后)/P2(archive_planned 后对象写前，计划 id 进保护清单)/P3(checksum 中断)/P4(ARCHIVED 后)/P5a(SUMMARY_READY 后 commit 前) 全部 rollback、scanned=1、revision 留 source、WAL 登记归档可读或进保护清单；P5b(commit 后 COMMITTED 前) deterministic_commit 落盘 committed=1 revision 0→1；每点恢复后干净压缩 committed=True。KillSim 用 BaseException 绕过 except Exception |
 
@@ -58,6 +58,7 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 
 ## 附：实机验收发现的真 bug（已修复）
 
+- **data_plane EOS 后客户端断开误入 600s 保守宽限**（commit 168ec6f 修复，2027-01-02 §17.4.3 抓出）：流式响应上游已完整 EOF 后写终块时客户端已断（读完 [DONE] 即关连接，OpenAI SDK 常见行为），client_gone 分支一律 resolve_unknown → recovery_grace_sec=600 保守保护 → 空闲卸载被无限推迟（心跳 lease_hold 恒 true）。修复：`upstream_eof` 标志 + client_gone 且上游完整 → resolve_clean("completed_client_closed_after_eos")；流中途中断仍保守。回归测试用 stub 终块延迟确定性复现新分支。
 - **EngineRunner 技能目录兜底错误**（commit 5aabc3a 修复，2027-01-02 实机升级后首启抓出）：`skill_dir=None` 时 runner 落进 `resolve_legacy_dir()` 兜底，把 `_local_guardrails` 当技能根目录——heartbeat.json/request.json 写进 `<SkillDir>\_local_guardrails\runtime\`，DSH 侧 strata 工具完全读不到（守夜人看似活着但状态不可见）。修复：application.setup_engine_runner 显式传部署位技能目录（包根父目录）；runner 无显式技能目录时从 config 路径父目录推导。回归测试 `test_skill_dir_derived_from_config_path`（全量 380 passed）。修复后实机复验：V2 心跳正确落在 `<SkillDir>\runtime\heartbeat.json`（version v2），DSH 工具读回正常。
 
 ## §17.1 环境记录（2027-01-02 实测）
