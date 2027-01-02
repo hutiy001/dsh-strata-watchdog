@@ -215,6 +215,15 @@ $requiredFiles = @(
     (Join-Path $SourceRoot 'install-watchdog.ps1'),
     (Join-Path $SourceRoot 'README.md')
 )
+# ADR-013 决策 1：V2 包树必需项并入「源文件齐全」清单 ——
+# 10 个子包的 __init__.py 与入口 app\bootstrap.py 缺任意一个，部署位上的包树
+# 就是残的（import watchdog.app.bootstrap 直接 ImportError）。
+# 子包**目录**是容器，不能混进 $requiredFiles（那里按 -PathType Leaf 判文件），
+# 单独在 1.2b 查。
+foreach ($pkg in $PackageSubpackages) {
+    $requiredFiles += (Join-Path $SourceRoot "$pkg\__init__.py")
+}
+$requiredFiles += (Join-Path $SourceRoot 'app\bootstrap.py')
 $missing = @()
 foreach ($f in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { $missing += $f }
@@ -225,6 +234,23 @@ if ($missing.Count -gt 0) {
     $precheckFailed = $true
 } else {
     Write-Ok "源文件齐全（$($requiredFiles.Count) 项）"
+}
+
+# 1.2b ADR-013 决策 1：V2 包树源结构齐全（包根 + 10 个子包目录）
+# 为什么要在**前置检查**里卡死：源侧包树不全时，步骤 4 只会「少复制」甚至
+# 「不复制」包树（只 WARN），要一直等到步骤 7b 在部署位上自检才炸 —— 那时
+# 备份已建、部署已改，回滚代价大得多。这里先拦 ⇒ 退出码 2，未做任何改动。
+# 包根 = 源根目录本身（部署位对应 <SkillDir>\watchdog\）。
+$packageDirMissing = @()
+foreach ($pkg in $PackageSubpackages) {
+    $pkgDir = Join-Path $SourceRoot $pkg
+    if (-not (Test-Path -LiteralPath $pkgDir -PathType Container)) { $packageDirMissing += $pkg }
+}
+if ($packageDirMissing.Count -gt 0) {
+    Write-Fail "V2 包树缺少子包目录（$($packageDirMissing.Count) 个）：$($packageDirMissing -join ', ')"
+    $precheckFailed = $true
+} else {
+    Write-Ok "V2 包树源结构齐全（包根 1 + 子包 $($PackageSubpackages.Count)）"
 }
 
 # 1.3 Python 可用

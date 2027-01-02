@@ -126,7 +126,8 @@ powershell -ExecutionPolicy Bypass -File .\watchdog\scripts\rollback.ps1 -Remove
 
 1. **前置检查**
    - **git 工作区状态**：**载荷范围**（`watchdog/scripts/*.py`、`watchdog/_local_guardrails/*.py`、`watchdog/config.example.json`）有未提交改动（含**新增的未跟踪文件**）⇒ **报告并中止**（不覆盖用户未提交改动）；其余脏文件只 WARN 并记录。`-AllowDirty` 可放行**全部**情况（载荷脏也放行），放行时 WARN 逐项列出被放行的改动。
-   - **源文件齐全**：`scripts/watchdog_service.py`、`scripts/strata_lifecycle.py`、`scripts/strata_tokenizer.py`、`_local_guardrails/` 下 4 个 `.py`、`config.example.json`、`install-watchdog.ps1`、`README.md`。
+   - **源文件齐全**：`scripts/watchdog_service.py`、`scripts/strata_lifecycle.py`、`scripts/strata_tokenizer.py`、`_local_guardrails/` 下 4 个 `.py`、`config.example.json`、`install-watchdog.ps1`、`README.md`，以及 **ADR-013 决策 1 的 V2 包树必需项**：10 个子包各自的 `__init__.py` + 入口 `app/bootstrap.py`（缺任意一个 ⇒ 退出码 2，未做任何改动）。
+   - **V2 包树源结构齐全**（ADR-013 决策 1）：包根 + 10 个子包目录（`adapters` `app` `compatibility` `context` `control` `infrastructure` `intelligence` `lifecycle` `proxy` `resources`）必须在源根下存在。为什么要单独查目录：源侧包树不全时步骤 4 只会「少复制」（只 WARN），要等到步骤 7b 在部署位自检才炸 —— 那时备份已建、部署已改，回滚代价大得多；这里先拦。
    - **Python 可用**。
    - **py_compile 全量语法自检**：`watchdog/scripts/*.py` 与 `watchdog/_local_guardrails/*.py`。
 2. **自动备份**（先备份再动任何东西）。`-BackupLabel` 指定时复用既有备份（不存在 ⇒ 退出码 2）。
