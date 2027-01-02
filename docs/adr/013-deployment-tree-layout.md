@@ -74,8 +74,12 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
      自检同时断言 `watchdog.__path__` 里含我们那一段——PyPI 上存在同名包 `watchdog`
      （文件系统事件监控库），它是**普通包**（带 `__init__.py`），装在目标机器上会**整个盖掉**
      我们的命名空间包，被遮蔽时明确报 `FAIL_SHADOWED` 而不是等到线上才发现。
-   - 可导入性自检用 `python -B` 跑：**不写 `.pyc`**，舞台/部署位里不留 `__pycache__`
-     （否则哈希对账会被自检自己污染）。
+   - **自检不得往部署位写字节码**：可导入性自检用 `python -B` 跑；包树语法自检用
+     `PYTHONPYCACHEPREFIX` 指向临时目录（编译完恢复原环境变量并删临时目录），
+     或者 `py_compile(cfile=<临时目录>)`。这样**包树目录里不留 `__pycache__`**
+     （否则哈希对账会被自检自己污染）。搭台工具与 `upgrade.ps1` 同样遵守这条。
+     （安装器对 `scripts/` 的那一次 `py_compile` 是 V1 既有行为，保留不动——
+     它产生的是 `scripts\__pycache__`，不在包树里，不影响包树对账。）
    - **哈希对账纳入包树**：`verify-deploy-parity.ps1` 增加第三组（C），
      按**相对路径**逐文件 sha256 比对 `<SourceRoot>\<10 子包>\` ↔ `<SkillDir>\watchdog\<10 子包>\`，
      排除名单与安装器一致。部署位缺包树时按 `MISSING_DEPLOY` 逐条报出（门禁 FAIL）。
@@ -121,13 +125,14 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
 - `python watchdog/scripts/stage_deploy_layout.py --dest <temp> --run-selftests`：
   搭台目录出现 `<dest>/<skill>/watchdog/<10 子包>/`；结构自检 PASS；
   可导入性自检 PASS（`bootstrap.py` 未落地时为 `SKIPPED_MISSING`）。
-- `powershell -File watchdog/install-watchdog-bom.ps1 -SkillDir <temp> ... -SkipTask` 干跑：
+- `powershell -File watchdog/install-watchdog.ps1 -SkillDir <temp> ... -SkipTask` 干跑
+  （或孪生脚本 `watchdog/install-watchdog-bom.ps1`，两者内容一致）：
   `<SkillDir>/watchdog/` 出现 10 个子目录、文件数与仓库包范围一致；
-  包树 py_compile 通过；可导入性自检通过。
-  （注意：`watchdog/install-watchdog.ps1` **不带 UTF-8 BOM**，Windows PowerShell 5.1
-  按 ANSI 解码其中文注释会解析失败；这是仓库既有状态，与本 ADR 无关。
-  实机与 CI 一律用带 BOM 的孪生脚本 `watchdog/install-watchdog-bom.ps1`，
-  两者内容一致。）
+  包树 py_compile 通过；可导入性自检通过；**包树目录里不留 `__pycache__`**。
+  （2027-01-02 实测：`install-watchdog.ps1` 原本**不带 UTF-8 BOM**，Windows PowerShell 5.1
+  按 ANSI 解码其中文注释会解析失败（PSParser 报 3 个错误、实跑直接崩在第 53 行）；
+  现已补上 BOM，两份脚本逐字符一致、PSParser 错误数 0、5.1 实跑退出码 0。
+  仓库既有约定也是「脚本本体用带 BOM 的 UTF-8」，见 `docs/design/operations-scripts.md`。）
 - `powershell -File watchdog/scripts/upgrade.ps1 -SkillDir <temp>/<skill> -SkipTask -SkipResidue -AllowDirty`：
   升级位出现 `<SkillDir>/watchdog/<10 子包>/`（2027-01-02 实测 51 个 .py）；
   步骤 7b 两道自检 PASS；步骤 7 对账 67 项 0 差异（项数 = 护栏 5 + scripts 11 + 包树 51）。

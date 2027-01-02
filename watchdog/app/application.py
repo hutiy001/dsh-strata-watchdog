@@ -207,9 +207,14 @@ class Application:
         _sp = (server or {}).get("port")
         up_port = int(_sp) if _sp is not None else 11501
         # 不传静态 config → runner 按 mtime 热重载 config.json（V1 :397 口径）
+        # skill_dir：override 优先；否则用部署位技能目录（包根父目录）——
+        # 绝不能落进 runner 的 resolve_legacy_dir() 兜底（那是 _local_guardrails，
+        # 会把 heartbeat/request.json 写错位置，DSH 侧工具将读不到，实机验收抓出）。
+        from watchdog.app.bootstrap import skill_dir as _boot_skill_dir
+        runner_skill_dir = self._skill_dir_override or str(_boot_skill_dir())
         self._runner = EngineRunner(
             self._config_path,
-            skill_dir=self._skill_dir_override,
+            skill_dir=runner_skill_dir,
             lifecycle=self._lifecycle,
             server_probe=lambda: _tcp_probe(up_host, up_port),
             model_status_probe=self._status.probe,

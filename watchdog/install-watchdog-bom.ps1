@@ -149,8 +149,26 @@ if (Test-Path -LiteralPath $packageDst -PathType Container) {
   $packagePy = @(Get-ChildItem -LiteralPath $packageDst -Recurse -File -Filter "*.py" -Force | ForEach-Object { $_.FullName })
 }
 if ($packagePy.Count -gt 0) {
-  & $PythonExe -m py_compile @packagePy
-  if ($LASTEXITCODE -ne 0) { throw "V2 包树 Python 语法自检失败，请检查 $packageDst" }
+  # py_compile 默认会把 .pyc 写在源文件旁边（<SkillDir>\watchdog\...\__pycache__），
+  # 那等于往部署位里塞自检产物：把 PYTHONPYCACHEPREFIX 指到临时目录，
+  # 编译完再恢复原环境变量（原来没设过就整个删掉，不留一个不受控的
+  # 环境变量给后续进程）。
+  $pycachePrefix = Join-Path ([System.IO.Path]::GetTempPath()) ("wd-pycache-" + [guid]::NewGuid().ToString("N"))
+  $oldPycachePrefix = $env:PYTHONPYCACHEPREFIX
+  $compileExit = 1
+  try {
+    $env:PYTHONPYCACHEPREFIX = $pycachePrefix
+    & $PythonExe -m py_compile @packagePy
+    $compileExit = $LASTEXITCODE
+  } finally {
+    if ($null -eq $oldPycachePrefix) {
+      Remove-Item Env:PYTHONPYCACHEPREFIX -ErrorAction SilentlyContinue
+    } else {
+      $env:PYTHONPYCACHEPREFIX = $oldPycachePrefix
+    }
+    Remove-Item -LiteralPath $pycachePrefix -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  if ($compileExit -ne 0) { throw "V2 包树 Python 语法自检失败，请检查 $packageDst" }
   Write-Host "V2 包树 Python 语法自检通过：$($packagePy.Count) 个文件"
 }
 
@@ -171,7 +189,9 @@ if not any(p.rstrip('/').endswith(_want) for p in _paths):
     sys.exit(3)
 import watchdog.app.bootstrap
 "@
-  & $PythonExe -c $probe
+  # -B：不写 .pyc —— 自检不该在部署位留下 __pycache__
+  # （哈希对账要逐字节对得上，只允许有「复制过去的源文件」）。
+  & $PythonExe -B -c $probe
   if ($LASTEXITCODE -eq 3) {
     throw "包树被同名第三方包遮蔽（sys.path 里存在带 __init__.py 的 watchdog）：$packageDst"
   }

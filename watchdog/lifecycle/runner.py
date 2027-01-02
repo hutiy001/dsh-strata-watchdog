@@ -150,7 +150,15 @@ class EngineRunner:
         self._lifecycle = lifecycle
         self._server_probe = server_probe
         self._model_status_probe = model_status_probe
-        self._skill_dir = Path(skill_dir) if skill_dir else Path(resolve_legacy_dir())
+        if skill_dir:
+            self._skill_dir = Path(skill_dir)
+        else:
+            # 无显式技能目录时：显式 config 路径 → 取其父目录（部署位技能根）；
+            # 仅内存配置/无路径 → 才走护栏目录兜底（resolve_legacy_dir）。
+            # 实机验收教训：误把 _local_guardrails 当技能根会把 heartbeat/request.json
+            # 写到错误位置，DSH 侧工具将读不到。
+            explicit_cfg = config_path or (config if isinstance(config, (str, Path)) else None)
+            self._skill_dir = Path(explicit_cfg).resolve().parent if explicit_cfg else Path(resolve_legacy_dir())
         self._config_path = Path(config_path) if config_path else (
             Path(config) if isinstance(config, (str, Path)) else self._skill_dir / "config.json")
         # 显式传入内存配置（测试）：不落盘、不热重载

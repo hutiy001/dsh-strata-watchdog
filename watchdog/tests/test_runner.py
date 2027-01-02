@@ -243,6 +243,20 @@ class HotReloadTests(_RunnerHarness):
             json.dump(cfg, f)
         self.assertEqual(r.internal_port(), 11511)  # mtime 变 → 热重载
 
+    def test_skill_dir_derived_from_config_path(self):
+        # 实机验收抓出的 bug：skill_dir=None 且给了显式 config 路径时，
+        # 不得落进 resolve_legacy_dir() 兜底（会把 runtime 写到 _local_guardrails）
+        root = tempfile.mkdtemp()
+        from pathlib import Path as _P
+        cfg = {"models": {"default": "qwen", "qwen": {"model_id": "m"}},
+               "server": {"port": 11501}, "proxy": {"listen_port": 11500}}
+        cfg_path = os.path.join(root, "config.json")
+        json.dump(cfg, open(cfg_path, "w", encoding="utf-8"))
+        r = EngineRunner(cfg_path, note=lambda m: None,
+                         clock=lambda: 1000.0, sleep=lambda s: None)
+        self.assertEqual(r._skill_dir, _P(root).resolve())
+        self.assertEqual(r.heartbeat_path, _P(root) / "runtime" / "heartbeat.json")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
