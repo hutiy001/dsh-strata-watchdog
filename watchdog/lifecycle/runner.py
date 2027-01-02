@@ -93,7 +93,10 @@ class EngineRunnerError(Exception):
 
 def _load_json(path: Path, default: Any = None) -> Any:
     try:
-        with path.open("r", encoding="utf-8") as fh:
+        # utf-8-sig：容忍 BOM（PS 5.1 `Set-Content -Encoding utf8` 写 request.json 会带
+        # EF BB BF；实机验收 §17.3.2 抓出：纯 utf-8 解析失败 → action 默认 stopped，
+        # AI 端的 action=start 被静默无视）。utf-8-sig 对无 BOM 文件行为不变。
+        with path.open("r", encoding="utf-8-sig") as fh:
             return json.load(fh)
     except Exception:  # noqa: BLE001 — 读失败回默认值（V1 load_json 口径）
         return default

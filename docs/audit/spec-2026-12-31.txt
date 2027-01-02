@@ -1,0 +1,95 @@
+﻿DSH STRATA WATCHDOGV2.1 最终架构基线架构设计、重构实施、Windows + STRATA 实机测试与验收规范文件属性	定义项目仓库	https://github.com/hutiy001/dsh-strata-watchdog版本定位	V2.1 Final Architecture Baseline；取代此前 V2.0 草案及修订稿用途	交给 DSH 执行代码重构、自动化测试、Windows 部署和真实 STRATA 实机验收目标部署	Windows 本地环境；STRATA 服务端/模型；DSH 插件；可选的其他本地模型守夜人Git 约束	独立分支开发；创建 PR；未经用户明确授权不得合并 main核心原则	控制权清晰、资源协调可靠、生命周期可恢复、上下文可追溯、部署保持轻量架构冻结后优先实施与验证，不再无理由扩张架构层次。文档使用规则本文件是 V2.1 的唯一正式实施基线。DSH 必须先审计当前仓库与实际运行环境，再将规范映射到现有代码。目录和模块名称是建议边界，不是机械拆文件指令。如仓库现状与本文件假设不符，先记录事实、风险和兼容方案，以测试证明后再调整。不得凭推测删除功能、改变现有接口、迁移历史数据或宣称未执行的测试通过。本版本吸收前几轮审查的全部修订：Control/Data Plane 分离、按数据聚合划分单一写入者、机器级 GPU 协调及 fencing token、Windows Job Object、持久化命令语义、推理租约恢复、WAL 压缩事务、非干扰式健康探测、运行监控和轻量部署约束。1. 项目目标与不可破坏的 V1 能力1.1 项目目标将 dsh-strata-watchdog 升级为稳定、可恢复、可扩展且适合 Windows 本地长期运行的 AI 模型监管系统。V2.1 的完成标准不是代码文件拆分或静态检查通过，而是关键机制经自动化测试和真实环境验证。1.2 必须保留的能力    • STRATA 模型自动加载、卸载、生命周期管理和 Windows 计划任务托管。    • 以 STRATA status.resident 为模型驻留核心判据；不得退回仅依赖 status.value、HTTP 200、端口监听或模型列表。    • 多模型路由、模型别名、GPU 资源互斥、空闲卸载和异常恢复。    • HTTP API 代理、现有 OpenAI 兼容行为及 SSE 实时流式转发。    • Token 估算、自动上下文压缩、分块/递进摘要、摘要缓存和压缩质量检查。    • 历史块归档、原文追溯、历史召回、最初任务目标/硬约束/未完成事项保护。    • Guardrails、重复检测、Reasoning Flood 检测、目标跟踪和 External State。    • 现有 DSH 插件工具名称、参数、返回结构、配置、日志、安装方式及用户数据兼容。    • 与 llama 守夜人共享的模块和兼容接口；任何变更须做双项目回归。1.3 架构原则    • 模块化单体：默认一个主要 Python 守夜人进程，不引入无必要的微服务、Redis、数据库服务器或消息中间件。    • 控制平面与数据平面分离：管理命令不能阻塞或绕行推理数据路径。    • 按数据聚合边界实施单一写入者，而不是强制全机器只有一个中央 Supervisor。    • 机器级 GPU 资源协调；同一资源组所有参与者必须遵循同一协调协议。    • Server Lifecycle 与 Model Lifecycle 正交建模。    • 进程、租约、命令和压缩事务均可诊断、可恢复、可审计。    • 默认本机安全、最小权限、容量受控；远程访问必须显式启用安全配置。    • 兼容性优先：保留 V1 迁移路径和共享 Guardrails 旧导入入口。2. 总体架构：两个平面、五个业务子系统、横向基础设施                  DSH Plugin / Management Client
+                               |
+                               v
++------------------------- CONTROL PLANE --------------------------+
+| Management API | Authorization | Command Dispatcher | Operations |
+| Lifecycle | GPU Resource Coordinator | Config | Recovery         |
++-------------------------------+----------------------------------+
+                                |
+                      validated internal events
+                                |
++-------------------------- DATA PLANE -----------------------------+
+| Inference Proxy -> Guardrails -> Context Engine -> STRATA Adapter |
+| HTTP / SSE        policy       token/compact     API/status        |
++-------------------------------+----------------------------------+
+                                |
+                         STRATA Server / Engine
+
+Cross-cutting Infrastructure:
+Persistence | WAL / Manifest | Event Log | Diagnostics | Metrics
+Secrets / ACL | Backup / Migration | Compatibility | Capacity Guard2.1 Control Plane负责管理 API、身份/权限校验、命令队列、操作状态、服务端与模型生命周期、GPU 资源协调、配置、恢复和诊断。所有启停、切换、配置变更和资源申请必须通过控制平面。2.2 Data Plane负责推理请求接入、请求校验、Guardrails、上下文压缩/召回、STRATA 请求转发和 SSE。正常推理路径不得依赖管理 API 的同步调用；数据平面通过受控内部接口读取必要的健康/资源状态。2.3 五个业务子系统子系统	职责	边界Lifecycle	服务端进程、模型加载/卸载、状态机、健康聚合、恢复	不由插件直接操作进程Resource Coordinator	机器级 GPU 资源组、租约、fencing、仲裁、准入	不只依赖进程内锁Proxy	HTTP、SSE、连接管理、推理活动租约	不执行管理命令Context Engine	Token、压缩、摘要、WAL、归档、Manifest、召回	归档提交前不得丢弃原文Intelligence Guardrails	重复/循环/推理异常检测、目标跟踪、外部状态	不拥有压缩事务和会话版本真相2.4 轻量部署约束    • 默认单机、单守夜人配置无需额外常驻协调服务；协调器可作为守夜人进程中的独立模块。    • 只有当独立故障域、权限边界或生命周期确有需要时才拆分进程。    • 不为每个小模块建立服务进程；不引入必须独立部署的数据库或消息系统。    • 复杂性优先体现在清晰协议和可测试模块中，而不是部署组件数量。3. ADR：强制架构决策记录ADR	决策	强制约束001 数据所有权	按数据聚合边界单一写入者	每类权威状态有且只有一个逻辑写入者002 双平面	Control Plane / Data Plane 分离	管理故障不应无故阻塞已有推理流003 GPU 协调	机器级租约 + fencing token	过期持有者不得继续执行资源操作004 生命周期	Server / Model 双状态机	服务端健康不等于模型驻留或可推理005 Windows 进程	Job Object + 进程身份核验	不得按进程名宽泛杀进程006 命令协议	持久化命令记录、幂等、顺序和取消语义	超时不等于底层操作停止007 推理保护	Inference Lease + 崩溃恢复核查	活动推理期间禁止空闲卸载008 压缩事务	WAL + 不可变归档 + 原子 Manifest 指针	原文归档与校验完成前不得切换/丢弃原会话009 健康探测	分层、限频、非干扰式探测	探测不能维持模型活跃或抢占用户推理010 安全与运维	最小权限、脱敏、容量保护、备份	日志/归档不得无限增长或泄漏秘密011 兼容性	V1 迁移、旧路径 facade、llama 双项目回归	共享模块迁移不得破坏其他消费者012 轻量部署	模块化单体、默认单机	不得无理由扩张为分布式系统每份 ADR 必须记录：问题背景、决策、考虑过的替代方案、取舍/副作用、验证方法、重新评估条件。ADR 应随代码进入仓库 docs/adr/。4. 数据所有权与单一写入者“单一写入者”按数据聚合边界定义，不等于全机器只有一个 Supervisor。不同守夜人可以拥有各自生命周期状态，但机器级 GPU 租约必须由同一个协调域管理。数据聚合	权威写入者	其他组件权限STRATA 生命周期状态	STRATA Supervisor	插件/其他模块只读或提交命令其他模型生命周期状态	对应模型 Supervisor	其他组件只读或提交命令机器级 GPU 租约	GPU Resource Coordinator	守夜人申请/续租/释放，不得自行改写租约推理活动租约	对应 Proxy / Lease Manager	Lifecycle 查询；不得直接篡改活动记录压缩事务与会话 Manifest	Context Transaction Manager	其他模块通过接口请求读写配置版本	Config Manager	业务模块只读不可变配置快照DSH 展示状态	无权威写入权	插件只读，不拥有运行状态JSON 快照可以保留用于兼容和诊断，但不得作为多方双向实时通信机制。状态快照需包含 schema_version、revision、writer_instance_id、updated_at；过期快照不得显示为健康。5. Management API 与命令执行语义5.1 通信通道优先评估 Windows Named Pipe，并实测 DSH Node.js 运行环境、计划任务账户、会话和 ACL。如果不适用，使用绑定 127.0.0.1 的独立 HTTP Management API。管理接口与推理 API 必须独立路由、认证和权限边界。    • HTTP 管理接口必须使用随机高熵令牌、常量时间比较、请求体大小限制、回环访问限制、操作审计和最小权限。    • 默认不得向局域网暴露模型启停、进程管理、配置修改接口。    • 不得在日志中记录管理令牌、API Key 或完整敏感提示词。5.2 命令记录{
+  "schema_version": 2,
+  "request_id": "uuid",
+  "operation_id": "uuid",
+  "idempotency_key": "stable-client-key",
+  "sequence": 104,
+  "command": "model.load",
+  "target": "default",
+  "status": "accepted",
+  "created_at": 0,
+  "deadline_at": 0,
+  "fencing_token": 0,
+  "result": null,
+  "error": null
+}5.3 命令语义    • 同一资源域命令有明确序列号和冲突策略；start/stop/switch 不允许无序并发执行。    • Idempotency Key 防止客户端重试导致重复操作；request_id 标识请求，operation_id 标识实际操作。    • 命令状态单调迁移，例如 ACCEPTED → RUNNING → COMPLETED/FAILED/CANCELLED；不得从终态倒退。    • Durable Queue 确保已确认接受的命令在 Supervisor 重启后可恢复或明确标记为 UNKNOWN_NEEDS_RECONCILIATION。    • 取消命令必须区分“取消排队操作”“请求底层中止”和“已确认停止”；不能把取消请求当作操作已停止。    • 超时只表示调用方等待超时，不表示底层操作停止。超时后先核查原 operation 状态，禁止盲目重发 start。    • 队列过载时实施 backpressure，明确拒绝或限流，不允许无限积压。    • 同一资源域内的 start → stop → start 应按定义的顺序执行，必要时合并尚未开始的可覆盖命令，但必须保留审计记录。6. 机器级 GPU Resource Coordinator6.1 资源模型按 GPU Resource Group 管理共享资源，可覆盖单 GPU、多 GPU 或明确配置的设备集合。所有参与者必须在同一协调域内申请资源。Named Mutex 只保护关键临界区，不单独承担完整租约安全。6.2 租约字段与 fencing{
+  "resource_group": "gpu-group-0",
+  "owner_id": "watchdog-instance-id",
+  "model_key": "model-a",
+  "lease_generation": 21,
+  "fencing_token": 108,
+  "acquired_at": 0,
+  "heartbeat_at": 0,
+  "expires_at": 0,
+  "process_identity": {
+    "pid": 1234,
+    "creation_time": 0,
+    "executable_path": "..."
+  }
+}    • fencing_token 必须单调递增；资源操作前校验 token/generation，旧 token 持有者不得继续启动、切换或释放新持有者资源。    • 租约过期不等于 GPU 已释放。必须核实原进程和引擎是否退出，再允许新持有者启动。    • 旧守夜人从暂停/崩溃状态恢复后，必须重新申请租约；不得凭本地缓存继续操作。    • 仲裁器负责优先级、排队、公平性和冲突解决，防止两个守夜人同时获得有效授权。    • 准入控制考虑模型加载峰值显存、CUDA 上下文、推理缓存、多 GPU 分配及外部进程占用；瞬时空闲显存不是唯一依据。    • 无法识别的外部 GPU 占用或资源信息不足时采用保守策略，明确拒绝、延迟或要求人工确认。    • 跨 Windows 账户/会话时，必须实测 Mutex 命名空间、ACL 和计划任务权限；无法保证共享协调域的拓扑必须明确标为不支持。6.3 协调故障策略Coordinator 不可用时，默认禁止新模型启动和模型切换；已经运行的推理可在安全策略允许下继续，但不得发放新的 GPU 租约。不得通过“协调器故障时放行”实现可用性。7. 双生命周期状态机与转换契约7.1 Server LifecycleSTOPPED → STARTING → SERVER_READY → STOPPING → STOPPED；异常进入 FAILED → RECOVERING → STARTING 或 STOPPED。7.2 Model LifecycleUNLOADED → LOAD_REQUESTED → WAITING_FOR_RESOURCE → LOADING → RESIDENT → INFERENCE_READY → UNLOADING → UNLOADED。Server READY 不代表模型驻留；RESIDENT 不代表推理可用；模型卸载不要求关闭 STRATA Server。STRATA status.resident 是驻留判定核心来源，字段缺失或模型身份不匹配时必须报告 UNKNOWN/DEGRADED，不能猜测 READY。7.3 每个转换必须定义    • 触发事件与发起者。    • 前置条件及资源/租约要求。    • 执行动作与超时时间。    • 成功证据和状态 revision。    • 失败条件、补偿动作和安全降级。    • 崩溃恢复时如何 reconcile。    • 对应的单元、集成和故障注入测试。7.4 示例：LOADING → RESIDENT前置条件：Server 可用；目标 model identity 匹配；资源租约有效。
+成功证据：STRATA status.resident == true。
+成功动作：记录 model instance、load timestamp、revision。
+失败：超时、字段缺失、身份不匹配、服务端异常。
+失败处理：进入 FAILED/UNKNOWN；不得报告 READY；按恢复策略处理。7.5 健康状态聚合Health Monitor 汇总 Server、Model、Proxy、Resource Lease、最近错误和心跳，输出 HEALTHY / DEGRADED / UNAVAILABLE。聚合状态不得覆盖底层原始状态，诊断必须可追溯到具体组件。8. Windows 进程管理与 Job Object    • Process Manager 应评估并使用 Windows Job Object 管理 STRATA 进程树，记录 Job 句柄和进程成员。    • Job Object 的关闭策略必须明确；不得因 Supervisor 重启或句柄关闭意外终止仍需保留的 STRATA 进程。    • 进程身份至少核验 PID、创建时间、规范化可执行路径、命令行关键参数和启动实例标识（可用字段）。    • 禁止仅凭进程名批量终止；终止前再次核验身份，防止 PID 重用误杀。    • Supervisor 崩溃后扫描孤儿进程时，先识别并归属，不确定身份时不得强杀。    • 停止完成必须独立确认 STRATA Server、引擎子进程、端口、GPU 租约和状态快照；显存不要求绝对归零，但必须解释环境波动。    • Windows 计划任务必须明确账户、登录类型、工作目录、环境变量、Python 路径、权限和会话要求。9. Inference Lease 与自动卸载保护每个推理请求进入 Proxy 时登记 Inference Lease，关联 request_id、operation/model instance、started_at、last_activity、client state 和 upstream state。请求完成、失败或客户端断开时在 finally 路径释放。    • SSE 期间租约保持有效；短暂无 chunk 不能被误判为空闲。    • 存在有效推理租约时禁止模型空闲卸载或切换。    • Proxy 崩溃后，恢复流程必须核查 STRATA 上游请求是否仍在执行；若 STRATA 不支持查询/取消，采用保守宽限期并禁止仅凭内存计数归零后卸载。    • 客户端断开后关闭上游连接；若无法确认上游已停止，保持保护状态直到超时/核查完成。    • 设置最大请求时长、租约心跳和泄漏清理机制，避免租约永久存在。    • 探测请求、后台健康请求与真实用户请求应分开计量，避免探测维持模型活跃。10. Context Engine：WAL + 不可变归档 + Manifest10.1 事务流程Session Revision N (immutable source)
+          |
+          v
+Append PREPARE record to WAL
+          |
+          v
+Write immutable archive object + checksum
+          |
+          v
+Verify archive durability and checksum
+          |
+          v
+Write summary candidate / Revision N+1
+          |
+          v
+Write new immutable Manifest
+          |
+          v
+Atomic switch of current-manifest pointer
+          |
+          v
+Append COMMITTED record to WAL10.2 强制要求    • 每次压缩分配 compact_transaction_id，记录 session_id、source_revision、target_revision、状态和时间。    • 原始会话与归档对象不可变；新摘要和会话版本以新对象创建，不原地覆盖唯一原件。    • WAL 记录必须可重放/判定；Manifest 指针切换采用同一文件系统内原子替换，并按平台能力执行 flush/fsync。    • 只有归档写入成功且 checksum 校验通过，才能提交新会话 Manifest。    • 事务状态至少包括 PREPARING、ARCHIVED、SUMMARY_READY、COMMITTED、ABORTED、RECOVERY_REQUIRED。    • 启动时扫描未完成事务，按 WAL 和 Manifest 确定性提交或回滚；不得盲目重复摘要或覆盖有效版本。    • 会话级锁与 revision Compare-and-Swap 防止两个并发压缩事务覆盖彼此。    • 归档清理采用保留策略；只有确认不再被当前/历史 Manifest 引用且备份满足要求后才能回收。    • 摘要失败、质量门禁失败或归档失败时保留原会话；按安全降级策略继续推理或明确报告无法压缩。    • 历史归档、WAL 和日志必须执行 ACL、敏感信息保护、容量上限与备份校验。10.3 压缩语义回归    • Token 统计包含 tool_calls.arguments 和 tools schema。    • 保护 system prompt、最初任务目标、硬约束、最近对话、未完成事项和关键数值。    • 摘要质量采用确定性检查为基础，语义评价仅作补充。    • tool_calls 与 tool results 配对关系、消息角色和会话结构保持合法。    • 摘要缓存、递进摘要、巨型消息处理、确定性兜底和原文召回全部保留。11. 健康检查：分层、限频、非干扰层级	判定内容	不得混淆为Supervisor Health	进程存活、心跳、事件循环可推进	STRATA Server 健康Server Health	服务端管理/基础接口可用	模型已驻留Model Residency	status.resident 与目标身份匹配	模型推理一定成功Inference Readiness	受控轻量推理/等价能力检查	用户请求成功率Proxy Health	接入、上游连接、SSE 转发状态	模型本身健康Resource Health	租约有效、GPU 资源状态可解释	显存数值绝对安全    • 健康探测有独立频率限制、超时和连续失败阈值。    • 探测不得重复触发模型加载，不得维持模型活跃或显著抢占 GPU。    • 探测请求不刷新用户 last_activity，不计入用户活动租约。    • 瞬时失败先标记 DEGRADED 并按阈值复核，避免恢复风暴。    • 健康探测与真实用户推理的指标和日志分开记录。12. Proxy、安全和 API 兼容    • 推理 API 与 Management API 使用独立路由、权限和操作范围；推理请求不得触发任意进程/配置管理操作。    • 默认监听 127.0.0.1；远程访问必须显式启用认证、访问控制和安全配置。    • 请求体、连接数、上游超时、流式空闲超时和并发数有明确上限。    • SSE 必须实时转发，不缓存完整响应；正确处理客户端断开、上游异常、半开连接、chunked 和 keep-alive。    • 路径与请求行为先从 V1 代码和实机确认，再形成兼容契约；不得仅凭文档假设某个端点存在。    • 日志不记录令牌、API Key、完整敏感提示词；异常信息进行脱敏。13. Guardrails、External State 与共享兼容    • Guardrails 继续覆盖重复工具调用、重复回答、Reasoning Flood、目标偏离、思考参数适配和幂等规则注入。    • External State 管理长期任务状态、任务契约、历史状态、循环检测和状态注入；与 Context Engine 明确边界，避免重复维护会话版本。    • 状态注入时机、system 消息保护和压缩前注入行为必须以 V1 基线核验并回归。    • 重构前通过代码引用搜索和运行测试确认 _local_guardrails 等共享代码的实际消费者。    • 保留旧导入路径 facade/compatibility，迁移完成前不得删除共享入口。    • 任何共享模块变更同时运行 STRATA 与 llama 回归；平台差异由 Adapter 处理。14. 配置、持久化、日志与容量保护    • 配置带 schema_version，完整解析/校验成功后原子切换不可变配置快照。    • 配置损坏不得静默采用会扩大网络暴露或破坏数据的危险默认值。    • 状态快照用于读取；事件日志/WAL 用于审计和恢复，二者不可互相替代。    • 日志分级、轮转、最大总量和保留天数可配置；磁盘不足时优先保护状态与原文归档。    • 历史归档设定保留策略、容量阈值、备份与校验；清理前检查 Manifest 引用。    • 敏感数据脱敏；配置、令牌、归档和状态文件使用最小 ACL。    • 诊断信息包含组件、operation_id、revision、状态转换原因和关联 request_id，便于跨模块追踪。监控对象	最低指标Supervisor	心跳、事件循环延迟、异常退出、重启次数Lifecycle	状态停留时间、加载/卸载时长、失败次数GPU Coordinator	租约持有者、fencing token、等待时间、冲突/拒绝次数Proxy	请求量、错误率、首 chunk 延迟、SSE 中断、活动租约数Context Engine	压缩耗时、事务失败率、归档大小、checksum 失败Storage	剩余空间、写入失败、WAL 未完成事务、归档增长率Recovery	恢复次数、成功率、人工介入原因15. 建议目标目录结构先建立现有文件到目标模块的迁移映射，不机械拆分。目标结构建议如下：watchdog/
+  app/                 # bootstrap, application, dependency wiring
+  control/              # management_api, command_dispatcher, operations, auth
+  lifecycle/            # supervisor, server_fsm, model_fsm, process, recovery
+  resources/             # coordinator, lease, arbitration, gpu_monitor
+  adapters/strata/       # STRATA API/status/process/lifecycle adapter
+  proxy/                 # server, handler, streaming, security, inference_lease
+  context/               # token, policy, summarizer, quality, WAL, archive, manifest, recall
+  intelligence/          # guardrails, repeat, reasoning, goals, external_state
+  infrastructure/        # config, persistence, event_log, diagnostics, observability
+  compatibility/         # v1_config, v1_state, legacy_paths
+  scripts/
+  tests/
+docs/
+  adr/
+  ARCHITECTURE.zh.md
+  API.zh.md
+  CONFIGURATION.zh.md
+  MIGRATION.zh.md
+  TESTING.zh.md
+.github/workflows/如安装器依赖现有 watchdog/_local_guardrails 路径，必须保留兼容入口或迁移脚本。目标目录不得破坏现有用户安装布局。16. 自动化测试与质量门禁门禁	测试范围	退出标准G1 架构	依赖方向、模块边界、启动入口、ADR	无非法循环依赖；入口行为一致G2 静态检查	Python/Node 语法、类型/风格检查	全部通过，无未解释错误G3 单元测试	状态机、租约、fencing、命令、WAL	核心成功/失败路径覆盖G4 协议契约	插件、管理 API、配置/状态 Schema	请求/响应/错误/版本兼容G5 生命周期	进程、模型、恢复、Job Object	真实身份可核验，无误杀G6 资源协调	多守夜人、过期租约、旧持有者恢复	不出现双重授权G7 代理	HTTP、SSE、断连、Inference Lease	流式实时，资源正确释放G8 上下文	压缩、WAL、归档、Manifest、恢复	任意提交点故障不丢原文G9 安全/运维	权限、脱敏、磁盘耗尽、日志轮转	安全降级、容量有界G10 部署/实机	安装、升级、回滚、真实 Windows+STRATA	逐项证据记录；未执行不得通过16.1 必须执行的故障注入    • start/stop/start 交错提交；重复提交同一 idempotency key；命令执行中 Supervisor 崩溃。    • GPU 租约过期后旧守夜人恢复；Coordinator 重启；跨账户/会话尝试竞争资源。    • STRATA Server 或引擎子进程被终止；PID 重用模拟；Job Object 句柄/守夜人退出场景。    • Proxy 在 SSE 中崩溃；客户端断开；上游仍运行；验证租约恢复和卸载保护。    • 压缩在 WAL PREPARE、归档写入、checksum、摘要版本、Manifest 切换各阶段崩溃。    • 健康探测高频/失败；确认不会维持模型活跃或触发恢复风暴。    • 磁盘空间不足、日志目录不可写、归档损坏、配置损坏和权限不足。    • llama 与 STRATA 共享模块同时回归。所有测试结果必须标记 PASS、FAIL、BLOCKED 或 NOT RUN。未执行的测试不得标记 PASS；Mock 结果不得冒充真实 GPU/STRATA 实机结果。17. Windows + STRATA 实机验收17.1 环境记录    • Windows 版本/补丁、运行账户、计划任务设置、Python 版本/路径。    • STRATA 版本、服务端路径、模型标识、模型文件位置和启动参数。    • GPU 型号、驱动版本、显存容量、其他 GPU 使用程序。    • V1 commit/config、V2 commit/config、代理端口和资源组配置。17.2 安装、自启动与迁移    • 备份 V1 配置、runtime、日志、历史归档、计划任务定义和版本信息。    • 全新安装 V2；检查路径空格、非 ASCII 路径、端口、权限和依赖。    • 验证计划任务账户、登录类型、会话、环境变量和 GPU 访问。    • 重启 Windows、注销/重新登录等目标场景下验证启动和恢复。    • 执行 V1 升级；验证工具接口、配置、历史数据和共享路径；失败时验证回滚。17.3 生命周期与 GPU    • 分别确认 SERVER_READY、status.resident 和 INFERENCE_READY。    • 连续 10 次 start、10 次 stop；确认无重复实例、残留进程或状态错乱。    • 执行空闲卸载；确认无活动 Inference Lease 后才允许卸载。    • 检查 Job Object 管理的进程树、STRATA 引擎退出、端口释放和 GPU 显存变化。    • 与另一守夜人双向切换；注入旧租约持有者恢复，确认 fencing 生效且不双重授权。    • 模拟 Coordinator 不可用，确认不会错误放行新的模型启动。17.4 推理、SSE 与上下文    • 普通文本、多轮对话、工具调用、长文本和并发请求。    • 长时间 SSE，确认实时 chunk、首 chunk 延迟、客户端断开和上游清理。    • 推理期间触发空闲条件，确认不会卸载；Proxy 崩溃后核查上游活动状态。    • 构造接近上下文上限的真实会话，检查 Token 统计、摘要质量、目标/约束保留、归档和召回。    • 在压缩事务各阶段进行故障注入，确认原文可恢复、Manifest 不指向不完整版本。17.5 恢复、安全与容量    • 分别终止 Supervisor、STRATA Server 和引擎，验证识别、恢复或安全停止。    • 模拟端口占用、模型加载失败、GPU 显存不足、状态/配置损坏和权限不足。    • 验证非授权来源不能执行管理命令；验证敏感信息脱敏。    • 模拟磁盘空间不足和日志目录不可写，确认状态安全、容量保护和告警。    • 记录每项测试的时间、环境、操作、预期、实际、日志/证据和结论。18. 量化性能与可靠性对比性能数字必须实测，不预设未经验证的承诺。V1/V2 使用相同硬件、模型、参数、上下文长度和负载进行对比，报告 P50/P95 和样本量。指标	测量口径	报告要求冷/热启动	命令至 SERVER_READY、INFERENCE_READY 分别计时	两种状态分开报告卸载时间	卸载命令至模型不驻留、进程/租约释放	报告 P50/P95 和超时首 Token 延迟	相同提示/模型/负载	与 V1 对比，不因代理出现显著回归SSE	首 chunk、chunk 间隔、完整性、中断清理	证明实时转发压缩	摘要、归档、总事务耗时	同时报告失败率与恢复结果内存/GPU	空闲、加载、推理、卸载采样	解释其他进程/驱动造成的波动恢复	故障注入至恢复/安全停止	报告成功率和人工介入条件稳定性	持续运行时长、错误、重启、租约泄漏	记录测试时长和观察窗口19. V1 迁移、升级和回滚    • 在独立分支操作；记录 V1 SHA、分支、工作区状态和原安装路径。    • 备份 config、runtime、logs、归档、缓存、计划任务定义和用户数据，并验证备份可读。    • 先完成 V1 功能基线和工具接口清单；任何差异都记录。    • 旧状态文件先只读导入，由 V2 对应聚合写入者生成新快照；不得多个组件同时写旧文件。    • 配置迁移保留未知字段并报告；不静默丢弃字段。    • 升级失败停止 V2，按回滚脚本恢复 V1 运行所需文件；V2 新增数据保留独立副本。    • 只有在所有消费者迁移并通过回归后，才可提出删除旧兼容路径的 PR。.\scripts\backup.ps1
+.\scripts\upgrade.ps1
+.\scripts\rollback.ps1回滚不得删除 V2 产生的历史归档或事务证据。若 V1 无法直接读取 V2 数据，必须明确隔离保存并说明数据兼容边界。20. 分阶段实施计划与 Git 约束阶段	实施内容	退出条件A 基线审计	仓库/函数/配置/接口/共享依赖盘点；V1 基线；备份	迁移映射、风险清单、回滚点齐全B ADR 与控制协议	冻结 ADR；管理通道；命令队列；所有权模型	命令顺序、幂等、重启恢复测试通过C 生命周期/进程	双状态机、Job Object、进程身份、恢复	真实状态可独立判定，无误杀D GPU 协调	机器级 Coordinator、lease、fencing、准入	多守夜人与旧持有者故障测试通过E Data Plane	Proxy、SSE、Inference Lease、管理隔离	断连/崩溃/卸载保护通过F Context Engine	WAL、不可变归档、Manifest、召回	多阶段崩溃恢复不丢原文G Guardrails/插件/迁移	共享兼容、DSH 工具、V1 迁移和安装脚本	接口兼容和双项目回归通过H CI 与实机验收	G1-G10、Windows+STRATA、性能/安全报告	所有可执行门禁有证据，阻塞项如实披露    • 开发分支：feature/strata-watchdog-v2.1；不得直接修改 main。    • 每个阶段形成独立、可审查 Git 提交；CI 持续运行并修复。    • 完成后创建 PR，保持 open；未经用户明确授权不得合并。    • 不得覆盖用户未提交改动；发现工作区不干净先保护并报告。21. 最终交付物与完成定义    • 完整 V2.1 源代码、目录结构和模块依赖图。    • 12 份 ADR、架构图、模块职责、接口契约和状态转换表。    • 管理 API、配置/状态 Schema、命令协议和资源租约协议。    • WAL/Manifest 压缩事务设计与恢复工具。    • 安装、升级、备份、诊断、回滚脚本。    • 自动化测试、故障注入测试、CI 工作流和测试报告。    • 真实 Windows + STRATA 实机测试报告及原始证据。    • V1/V2 性能对比、安全审查、兼容性报告。    • PR 地址、最新 commit SHA、CI 结果、未解决问题和需用户手动完成事项。完成必须同时满足：原有功能保留；控制/数据平面隔离；单一写入者边界明确；GPU fencing 有效；双状态机正确；Job Object/进程身份安全；命令可恢复；推理租约不会误卸载；压缩事务不会丢原文；健康探测不干扰卸载；容量/安全策略有效；自动化与实机测试有证据。22. 给 DSH 的直接执行指令现在以本文件作为 dsh-strata-watchdog V2.1 的唯一正式架构基线，开始实际实施。不要只输出建议或代码片段。    1. 获取最新仓库状态，确认默认分支、当前分支、工作区和最新 SHA；保护所有未提交工作。    2. 在独立分支建立 V1 完整备份、回滚点和功能基线；盘点所有文件、函数、配置、DSH 工具接口、共享模块和安装依赖。    3. 先提交 ADR 与迁移映射，再按阶段实现；不得一次性盲目搬迁所有文件。    4. 优先实现可验证的状态所有权、管理命令闭环和资源协调协议，再迁移生命周期、代理、上下文和插件。    5. 严格落实 fencing token、命令超时语义、Job Object、Inference Lease 恢复和 WAL/Manifest；不能只创建类或空文件。    6. 每阶段执行对应单元、集成、回归和故障注入测试；失败时自主定位、修复并重跑。    7. 自动化测试使用 Mock/Fixture；真实 GPU、STRATA、计划任务、SSE、多守夜人互斥必须在真实 Windows 环境验证。    8. STRATA 与 llama 共享模块任何变更都运行双项目回归。    9. 测试状态只能使用 PASS、FAIL、BLOCKED、NOT RUN；Mock 不得冒充实机结果。    10. 所有可自主完成的工作连续推进，不要每个小阶段都请求批准；需要用户提供硬件权限、路径、账户或人工确认时集中提出。    11. 推送独立分支并创建 PR，不合并 main。最终报告格式报告项	必须提供代码交付	仓库分支、PR URL、最新 commit SHA、变更摘要自动化	G1-G9 结果、测试数量、失败/跳过项、CI URL实机	G10 每项 PASS/FAIL/BLOCKED/NOT RUN、环境、日志证据性能	V1/V2 同条件对比、P50/P95、样本量安全	管理接口、权限、进程终止、敏感信息、容量审查遗留事项	已知问题、风险、未验证项、用户需要完成的操作最终原则：架构冻结后优先验证，不再无理由增加层次。代码重构完成不等于项目完成；只有关键机制在真实 Windows + STRATA 环境得到证据支持，才能宣布 V2.1 验收完成。

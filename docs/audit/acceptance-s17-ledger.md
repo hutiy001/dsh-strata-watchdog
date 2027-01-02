@@ -14,17 +14,17 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 
 | # | 条目 | 状态 | 证据/备注 |
 |---|------|------|-----------|
-| 2.1 | 备份 V1 配置、runtime、日志、历史归档、计划任务定义和版本信息 | NOT RUN | 待安装窗口执行（ps-scripts 产物 backup_upgrade_rollback.ps1） |
+| 2.1 | 备份 V1 配置、runtime、日志、历史归档、计划任务定义和版本信息 | PASS | 实机备份（2027-01-02 09:24，label `v17-real-window`）：717 文件 / 26.2 MB，config 2 + runtime 2 + logs 140 + archive 2 + cache 1 + scripts 12（V1 代码）+ state 122 + guardrails 5 + task XML（StrataLocalWatchdog）+ residue 429；SHA256SUMS 回读校验 717/717 通过，EXIT=0 |
 | 2.2 | 全新安装 V2；检查路径空格、非 ASCII 路径、端口、权限和依赖 | PARTIAL | 路径实测（2027-01-02）：`%TEMP%\wd 路径 测试\技能 strata-local-autopilot`（含空格+中文）install-watchdog-bom.ps1 EXIT=0（包树 49 .py/10 子包、py_compile、可导入性、config.json 生成全部过），verify-deploy-parity EXIT=0；ASCII 临时路径此前同测通过。端口占用回落：见 5.2。**全新机器依赖安装、真实权限不足场景：NOT RUN** |
 | 2.3 | 验证计划任务账户、登录类型、会话、环境变量和 GPU 访问 | NOT RUN | 需真实迁移窗口 |
 | 2.4 | 重启 Windows、注销/重新登录等目标场景下验证启动和恢复 | NOT RUN | 需重启机器（用户窗口） |
-| 2.5 | 执行 V1 升级；验证工具接口、配置、历史数据和共享路径；失败时验证回滚 | NOT RUN | 需安装窗口 |
+| 2.5 | 执行 V1 升级；验证工具接口、配置、历史数据和共享路径；失败时验证回滚 | PARTIAL | 实机升级 ×2（092525 / 093221，后者含 bugfix 重部署）：EXIT=0，仓库↔部署哈希对账 67 项 0 差异，包树 51 文件 py_compile + `import watchdog.app.bootstrap` 可导入自检通过，升级前自动备份。**真实回滚演练（rollback.ps1 对实机位）未跑；升级脚本内置失败自动回滚在仿真已验**。遗留：步骤 6 计划任务重注册被拒（当前 shell 未提权，schtasks 同拒），旧任务动作 Execute 为空 → 手动 Start 报 0x80070002；V2 守夜人暂以直拉 pythonw 方式运行，任务重注册待提权窗口 |
 
 ## 17.3 生命周期与 GPU
 
 | # | 条目 | 状态 | 证据/备注 |
 |---|------|------|-----------|
-| 3.1 | 分别确认 SERVER_READY、status.resident 和 INFERENCE_READY | NOT RUN | 需真实 STRATA 引擎 |
+| 3.1 | 分别确认 SERVER_READY、status.resident 和 INFERENCE_READY | PASS | V2 守夜人（pid 19408）拉起真实引擎（2027-01-02 09:33–09:36）：FSM lifecycle_state.json 完整迁移链 STARTING→SERVER_READY(43s)→LOAD_REQUESTED→WAITING_FOR_RESOURCE→LOADING→RESIDENT→INFERENCE_READY(0.13s)，writer lc-5e28a045；`/status` 11501 应答（phase=answering）；驻留确认（resident）；真实推理经代理 11500 `/v1/chat/completions` 往返成功（usage 27+16 tok，89.4 tok/s），VRAM 9399/10240 MiB；引擎进程树 serve(21808)+strata(11788)+strata-vision(5212) |
 | 3.2 | 连续 10 次 start、10 次 stop；确认无重复实例、残留进程或状态错乱 | NOT RUN | 需真实引擎；仿真布局已完成 1×start/stop 冒烟（app 层单测+部署布局仿真） |
 | 3.3 | 执行空闲卸载；确认无活动 Inference Lease 后才允许卸载 | NOT RUN | 需真实引擎 |
 | 3.4 | 检查 Job Object 管理的进程树、引擎退出、端口释放和 GPU 显存变化 | NOT RUN | 需真实引擎 |
@@ -47,10 +47,27 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 |---|------|------|-----------|
 | 5.1 | 分别终止 Supervisor、STRATA Server 和引擎，验证识别、恢复或安全停止 | PARTIAL | 进程级仿真（test_acceptance_s17_sim, commit f61eff1）：Application 子进程硬杀后新实例恢复——残留 STARTING/LOADING→FAILED/UNKNOWN 不跳 READY✓、干净 STOPPED→恢复 STOPPED/UNLOADED✓、admin token 跨重启一致✓。真实引擎/Supervisor 终止：NOT RUN |
 | 5.2 | 模拟端口占用、模型加载失败、GPU 显存不足、状态/配置损坏和权限不足 | PARTIAL | 端口占用：部署布局仿真实测（WinError 10013，V2 装配失败→回落 V1，无双重绑定）✓；配置损坏：test_app_bootstrap 坏配置抛异常 ✓；其余 NOT RUN |
-| 5.3 | 验证非授权来源不能执行管理命令；验证敏感信息脱敏 | PASS（仿真布局） | test_acceptance_s17_sim（f61eff1）：真实 HTTP 往返——无 token 401/错 token 401/对 token 200/命令提交 202 且可查✓；回环门禁拒非回环来源✓；snapshot() 与审计 JSONL 均不含 token✓。**注意：本条在仿真布局闭环（门禁逻辑与传输层为真实代码路径）；非回环真实来源实测仍待实机窗口** |
+| 5.3 | 验证非授权来源不能执行管理命令；验证敏感信息脱敏 | PASS | 仿真布局（f61eff1）+ **真机回环实拉（2027-01-02 09:36）**：admin API 127.0.0.1:11502（pid 19408），对 token `/admin/v2/status` 200 全量快照（数据面 metrics/leases 真实数据、无 token 泄漏），无 token 401✓。非回环真实来源实测仍待外机 |
 | 5.4 | 模拟磁盘空间不足和日志目录不可写，确认状态安全、容量保护和告警 | NOT RUN | |
 | 5.5 | 记录每项测试的时间、环境、操作、预期、实际、日志/证据和结论 | 持续 | 本台账即载体 |
 
 ## 附：仿真验收发现的真 bug（已修复）
 
 - **admin hooks 缺失**（commit f61eff1 修复）：`watchdog/app/application.py` 装配 AdminConfig 时未接 status/health/leases 回调，带合法 token 访问 `/admin/v2/status` 返回 404（端点死路）。§17.5.3 验收测试抓出。修复后 hooks：status=StatusService.snapshot()+数据面快照，health=LifecycleService.health()，leases=数据面租约快照。
+
+## 附：实机验收发现的真 bug（已修复）
+
+- **EngineRunner 技能目录兜底错误**（commit 5aabc3a 修复，2027-01-02 实机升级后首启抓出）：`skill_dir=None` 时 runner 落进 `resolve_legacy_dir()` 兜底，把 `_local_guardrails` 当技能根目录——heartbeat.json/request.json 写进 `<SkillDir>\_local_guardrails\runtime\`，DSH 侧 strata 工具完全读不到（守夜人看似活着但状态不可见）。修复：application.setup_engine_runner 显式传部署位技能目录（包根父目录）；runner 无显式技能目录时从 config 路径父目录推导。回归测试 `test_skill_dir_derived_from_config_path`（全量 380 passed）。修复后实机复验：V2 心跳正确落在 `<SkillDir>\runtime\heartbeat.json`（version v2），DSH 工具读回正常。
+
+## §17.1 环境记录（2027-01-02 实测）
+
+| 项 | 值 |
+|---|---|
+| Windows | Windows 10 专业版 build 19045（64 位），账户 Administrator（交互登录；当前 shell 非提权，IsInRole=False） |
+| 计划任务 | `StrataLocalWatchdog`：Execute=`F:\AI\Unsloth\studio\python\cpython-3.13.18-windows-x86_64-none\pythonw.exe`，Args=`…\strata-local-autopilot\scripts\watchdog_service.py`，LogonType=Interactive，RunLevel=Limited，State=Ready |
+| Python | 3.12.10 @ F:\AI\basalt\python312\python.exe（V2 部署位 python.exe 同源）；守夜人进程用 pythonw 直拉 |
+| STRATA 引擎 | strata.exe @ `F:\StrataData\components\shapes\q4_lite\engine\0.1.75.2-windows-x86_64-cuda-cuda13-fork\`，server.py @ `F:\StrataData\components\control\0.1.75.2\serve\`，vision 0.1.75.1；引擎配置 `F:\StrataData\home\strata-qwen4-gsq-rco-uncensored-iq3xs-cvec.json` |
+| 模型 | qwen4-gsq-rco-uncensored-iq3xs（默认）/ qwen4-gsq-rco-official-iq3xs；权重 `F:\AI\models\Qwen4-35B-A3B-GSQ-RCO-Uncensored-IQ3_XXS\qwen4-35b-a3b-cvec-nht.gguf`（cvec 1.0）+ trunk40-split.gguf + ple-q4nl.gguf + mmproj-F16.gguf，ctx 131072 |
+| GPU | NVIDIA GeForce RTX 3080 10240 MiB，驱动 621.47；共享显存程序：ComfyUI（生图时）/ llama 守夜人（18081，互斥 autostop） |
+| V2 | 仓库 commit 5aabc3a（feature/strata-watchdog-v2.1），部署位 `C:\Users\Administrator\.workbuddy\skills\strata-local-autopilot\`（包树 watchdog\ + scripts\watchdog_service.py 转发）；代理 0.0.0.0:11500 → 上游 127.0.0.1:11501 → 管理 127.0.0.1:11502 |
+| V1 | 升级前代码与配置全量备份于 `_v2_backup\v17-real-window`（717 文件，SHA256 全通过）；V1 commit 见备份内 VERSION 证据 |

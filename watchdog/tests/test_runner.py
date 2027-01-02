@@ -15,12 +15,39 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
-from watchdog.lifecycle.runner import EngineRunner, EngineRunnerError  # noqa: E402
+from watchdog.lifecycle.runner import EngineRunner, EngineRunnerError, _load_json  # noqa: E402
+
+
+class LoadJsonBomTests(unittest.TestCase):
+    """§17.3.2 实机教训：PS 5.1 `Set-Content -Encoding utf8` 写 request.json 带 BOM，
+    纯 utf-8 解析失败 → action 静默回落 "stopped"，AI 端 action=start 被无视。
+    _load_json 必须用 utf-8-sig（对无 BOM 文件行为不变）。"""
+
+    def test_load_json_tolerates_utf8_bom(self):
+        root = tempfile.mkdtemp(prefix="wd-json-bom-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        p = os.path.join(root, "request.json")
+        with open(p, "wb") as f:
+            f.write(b"\xef\xbb\xbf" + json.dumps({"action": "start", "last_use": 7}).encode("utf-8"))
+        self.assertEqual(_load_json(Path(p), {}), {"action": "start", "last_use": 7})
+        with open(p, "w", encoding="utf-8") as f:  # 无 BOM 不受影响
+            json.dump({"action": "stopped"}, f)
+        self.assertEqual(_load_json(Path(p), {}), {"action": "stopped"})
+
+    def test_load_json_missing_and_garbage_return_default(self):
+        self.assertEqual(_load_json(os.path.join(tempfile.gettempdir(), "no-such-file.json"), []), [])
+        root = tempfile.mkdtemp(prefix="wd-json-bom-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        p = os.path.join(root, "garbage.json")
+        with open(p, "wb") as f:
+            f.write(b"\xef\xbb\xbf not-json {")
+        self.assertEqual(_load_json(p, {}), {})
 
 
 def _config() -> dict:
