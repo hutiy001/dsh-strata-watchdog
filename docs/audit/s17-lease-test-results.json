@@ -1,0 +1,25 @@
+{
+  "old_cfg": {
+    "idle_timeout_sec": 300,
+    "cpu_activity_delta_sec": 0.05
+  },
+  "idle_timeout_tested": 20,
+  "engine_up_before_stream": true,
+  "unload_events_during_stream": [
+    [
+      "unloaded",
+      1798856005.770461
+    ]
+  ],
+  "stream_window_s": 35.8,
+  "long_stream": {
+    "chunks": 0,
+    "total_s": 0.0,
+    "samples": []
+  },
+  "lease_protection_pass": false,
+  "idle_unload_after_inference": {
+    "unloaded": true,
+    "waited_s": 12.0
+  }
+}

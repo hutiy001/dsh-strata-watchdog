@@ -1,0 +1,102 @@
+﻿[
+    {
+        "cycle":  1,
+        "stop_sec":  14.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  40.2,
+        "started":  true,
+        "procs_when_up":  "strata:31996,strata-vision:28048",
+        "server_pid":  16780
+    },
+    {
+        "cycle":  2,
+        "stop_sec":  12.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  38.2,
+        "started":  true,
+        "procs_when_up":  "strata:13540,strata-vision:28192",
+        "server_pid":  9568
+    },
+    {
+        "cycle":  3,
+        "stop_sec":  14.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  38.2,
+        "started":  true,
+        "procs_when_up":  "strata:20120,strata-vision:24824",
+        "server_pid":  10916
+    },
+    {
+        "cycle":  4,
+        "stop_sec":  14.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  38.2,
+        "started":  true,
+        "procs_when_up":  "strata:32608,strata-vision:24828",
+        "server_pid":  1852
+    },
+    {
+        "cycle":  5,
+        "stop_sec":  12.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  38.2,
+        "started":  true,
+        "procs_when_up":  "strata:152,strata-vision:6428",
+        "server_pid":  24196
+    },
+    {
+        "cycle":  6,
+        "stop_sec":  14.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  40.2,
+        "started":  true,
+        "procs_when_up":  "strata:6840,strata-vision:21608",
+        "server_pid":  21736
+    },
+    {
+        "cycle":  7,
+        "stop_sec":  12.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  38.2,
+        "started":  true,
+        "procs_when_up":  "strata:6760,strata-vision:11540",
+        "server_pid":  28916
+    },
+    {
+        "cycle":  8,
+        "stop_sec":  12.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  40.2,
+        "started":  true,
+        "procs_when_up":  "strata:38420,strata-vision:19556",
+        "server_pid":  30440
+    },
+    {
+        "cycle":  9,
+        "stop_sec":  12.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  40.2,
+        "started":  true,
+        "procs_when_up":  "strata:32388,strata-vision:6612",
+        "server_pid":  3016
+    },
+    {
+        "cycle":  10,
+        "stop_sec":  12.1,
+        "stopped":  true,
+        "leftover_after_stop":  "",
+        "start_sec":  38.2,
+        "started":  true,
+        "procs_when_up":  "strata:35232,strata-vision:36736",
+        "server_pid":  37924
+    }
+]

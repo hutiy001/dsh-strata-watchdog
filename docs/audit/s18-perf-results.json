@@ -1,0 +1,39 @@
+{
+  "ts": "2027-01-02 09:58:50",
+  "gpu_loaded_mib": 9073,
+  "ttft_v2_proxy_11500": {
+    "n": 5,
+    "p50_s": 0.117,
+    "p95_s": 0.154,
+    "min_s": 0.101,
+    "max_s": 0.481
+  },
+  "ttft_direct_11501_v1path": {
+    "n": 5,
+    "p50_s": 0.094,
+    "p95_s": 0.136,
+    "min_s": 0.083,
+    "max_s": 0.158
+  },
+  "sse_v2_proxy_11500": {
+    "ttft_s": 0.05612870000186376,
+    "chunks": 44,
+    "chunk_gap_p50_s": 0.009721799986436963,
+    "finish_reason": "stop",
+    "total_s": 0.43106529998476617
+  },
+  "sse_direct_11501_v1path": {
+    "ttft_s": 0.03905849999864586,
+    "chunks": 36,
+    "chunk_gap_p50_s": 0.008326299983309582,
+    "finish_reason": "stop",
+    "total_s": 0.2949384000094142
+  },
+  "sse_abort_recover": {
+    "abort_after_chunks": 3,
+    "abort_at_s": 0.04,
+    "next_request_ok": true,
+    "next_ttft_s": 0.233
+  },
+  "gpu_after_mib": 9062
+}

@@ -25,8 +25,8 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 | # | 条目 | 状态 | 证据/备注 |
 |---|------|------|-----------|
 | 3.1 | 分别确认 SERVER_READY、status.resident 和 INFERENCE_READY | PASS | V2 守夜人（pid 19408）拉起真实引擎（2027-01-02 09:33–09:36）：FSM lifecycle_state.json 完整迁移链 STARTING→SERVER_READY(43s)→LOAD_REQUESTED→WAITING_FOR_RESOURCE→LOADING→RESIDENT→INFERENCE_READY(0.13s)，writer lc-5e28a045；`/status` 11501 应答（phase=answering）；驻留确认（resident）；真实推理经代理 11500 `/v1/chat/completions` 往返成功（usage 27+16 tok，89.4 tok/s），VRAM 9399/10240 MiB；引擎进程树 serve(21808)+strata(11788)+strata-vision(5212) |
-| 3.2 | 连续 10 次 start、10 次 stop；确认无重复实例、残留进程或状态错乱 | NOT RUN | 需真实引擎；仿真布局已完成 1×start/stop 冒烟（app 层单测+部署布局仿真） |
-| 3.3 | 执行空闲卸载；确认无活动 Inference Lease 后才允许卸载 | NOT RUN | 需真实引擎 |
+| 3.2 | 连续 10 次 start、10 次 stop；确认无重复实例、残留进程或状态错乱 | PASS | 实机 10 轮（2027-01-02 09:50–09:58，脚本 docs/audit/s17-3-2-startstop.ps1，结果 s17-3-2-startstop-results.json）：10/10 stop 成功（12.1–14.1s）、10/10 start 成功（38.2–40.2s）；每轮 stop 后零残留进程（strata/strata-vision/serve 全清）、start 后恰好 1×strata + 1×strata-vision + 1×serve，server_pid 每轮全新、FSM 无错乱。**过程中抓出真 bug（_load_json BOM，commit 8eae6e4）：首轮用 PS 5.1 `Set-Content -Encoding utf8` 写 request.json 带 BOM，runner 解析失败 action 静默回落 stopped，action=start 被无视——已改 utf-8-sig（无 BOM 文件行为不变）并加 LoadJsonBomTests 回归（382 passed）** |
+| 3.3 | 执行空闲卸载；确认无活动 Inference Lease 后才允许卸载 | PARTIAL | 空闲卸载实测 PASS（2027-01-02 10:04:20）：就绪后静置，idle_remaining 走满 300s 自动 FSM 卸载，GPU 9062 → 553 MiB 显存归还，无活动租约时正常卸载。**推理期间租约保护实测进行中**（v4：CPU 信号致盲 + 300s idle 期限落在长流式推理中途，验证租约阻卸载） |
 | 3.4 | 检查 Job Object 管理的进程树、引擎退出、端口释放和 GPU 显存变化 | NOT RUN | 需真实引擎 |
 | 3.5 | 与另一守夜人双向切换；注入旧租约持有者恢复，确认 fencing 生效且不双重授权 | NOT RUN | 需两个真实守夜人（strata+llama）窗口 |
 | 3.6 | 模拟 Coordinator 不可用，确认不会错误放行新的模型启动 | NOT RUN | 可在仿真布局做进程级模拟 |
@@ -71,3 +71,12 @@ V1 commit(fb7fbef)/V2 HEAD(2b28f18)/端口与资源组配置。见上表链接�
 | GPU | NVIDIA GeForce RTX 3080 10240 MiB，驱动 621.47；共享显存程序：ComfyUI（生图时）/ llama 守夜人（18081，互斥 autostop） |
 | V2 | 仓库 commit 5aabc3a（feature/strata-watchdog-v2.1），部署位 `C:\Users\Administrator\.workbuddy\skills\strata-local-autopilot\`（包树 watchdog\ + scripts\watchdog_service.py 转发）；代理 0.0.0.0:11500 → 上游 127.0.0.1:11501 → 管理 127.0.0.1:11502 |
 | V1 | 升级前代码与配置全量备份于 `_v2_backup\v17-real-window`（717 文件，SHA256 全通过）；V1 commit 见备份内 VERSION 证据 |
+
+## §18 性能实测原始数据（V2 侧，2027-01-02 09:58:50）
+
+docs/audit/s18-perf-results.json（纯 stdlib http.client，同提示/同 max_tokens，n=5）：
+- TTFT（非流式，max_tokens=8）：经 V2 代理 11500 P50 0.117s / P95 0.154s / min 0.101 / max 0.481；直连上游 11501（≈V1 路径）P50 0.094s / P95 0.136s / min 0.083 / max 0.158。代理开销 P50 ~23ms。
+- SSE（max_tokens=48，stream）：经代理首 chunk 56.1ms、44 chunk、间隔 P50 9.7ms、finish=stop、总 431ms；直连首 chunk 39.1ms、36 chunk、间隔 P50 8.3ms、finish=stop、总 295ms。
+- SSE 客户端中断：3 chunk 后强断，2s 后同端口下一请求 200（TTFT 0.233s）——上游清理不阻塞新请求。
+- GPU：加载态 9073 MiB，推理后 9062 MiB（波动 <11 MiB，无泄漏迹象）。
+- 冷/热启动与卸载时间见 §17.3.2 十轮数据（start P50 ≈38.2s 含模型加载；stop P50 ≈12.1s）。
