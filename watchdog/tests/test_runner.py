@@ -276,6 +276,10 @@ class ServiceLoopTests(_RunnerHarness):
         r = self._mk({"lifecycle": {"engine_crash_reload_sec": 60}})
         reasons = []
         r.shutdown = lambda reason: reasons.append(reason) or {}
+        # 真实 shutdown 会把 request 写成 stopped，随后这里恢复 start；
+        # load 必须打桩，防止重载轮真的拉起 py.exe（见 test_action_start_loads_default）
+        r.load = lambda key=None, **k: (_ for _ in ()).throw(
+            EngineRunnerError("X", "stop here"))
         self._loop_state(r, running=True, ready=False,
                          req={"action": "start", "last_use": 0})
         r.server_up = lambda: not reasons  # shutdown 后视为已停

@@ -964,6 +964,7 @@ class EngineRunner:
                         elif now - crash_since >= crash_reload_sec:
                             self._note("引擎崩溃：ready_ok 连续 %.0fs 不可达，"
                                        "安全停后自动重载" % (now - crash_since))
+                            crash_key = self._srv.get("model_key")
                             with self._lock:
                                 self.shutdown("engine-crash-reload")
                             running = False
@@ -974,6 +975,11 @@ class EngineRunner:
                             activity = now
                             idle = 0.0
                             crashed = True
+                            # shutdown() 会把 request 写成 stopped（V1 :814 口径），
+                            # 崩溃恢复语义要求停机后自动重载 → 恢复 start 意图。
+                            self._write_request({"action": "start",
+                                                 "model_key": crash_key,
+                                                 "last_use": self._clock()})
                     else:
                         crash_since = None  # 首次加载期未就绪不算崩溃
 
