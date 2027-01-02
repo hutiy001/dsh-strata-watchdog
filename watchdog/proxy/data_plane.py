@@ -552,6 +552,7 @@ class _DataPlaneHandler(BaseHTTPRequestHandler):
             # ---- 响应体边收边转发（不缓存）
             client_gone = False
             upstream_error = False
+            upstream_eof = False   # 上游已完整走完响应（read1 返回 EOF 且无异常）
             bytes_out = 0
             if not bodyless:
                 while True:
@@ -561,6 +562,7 @@ class _DataPlaneHandler(BaseHTTPRequestHandler):
                         upstream_error = True
                         break
                     if not chunk:
+                        upstream_eof = True
                         break
                     bytes_out += len(chunk)
                     if lease is not None:
@@ -594,8 +596,14 @@ class _DataPlaneHandler(BaseHTTPRequestHandler):
                 with metrics.lock:
                     metrics.client_disconnects += 1
                 self.server.emit_event("client_disconnect", request_id=req_id, bytes_out=bytes_out)  # type: ignore[attr-defined]
-                # 立即关闭上游连接；无法确认上游已停止 → 保守保护（宽限期）
-                resolve_unknown("client_disconnect_during_stream")
+                if upstream_eof and not upstream_error:
+                    # 上游已完整发送整个响应（含终块），客户端只是随后断开：
+                    # 按正常完成释放租约，不进"上游状态未知"保守保护（否则
+                    # EOS 后客户端立即关闭的常见行为会触发 600s 宽限，误伤空闲卸载）。
+                    resolve_clean("completed_client_closed_after_eos")
+                else:
+                    # 流中途断开：无法确认上游已停止 → 保守保护（宽限期）
+                    resolve_unknown("client_disconnect_during_stream")
                 try:
                     conn.close()
                 except Exception:  # noqa: BLE001

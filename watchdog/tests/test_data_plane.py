@@ -37,6 +37,7 @@ class FakeUpstream(ThreadingHTTPServer):
         self.records_lock = threading.Lock()
         self.sse_chunks = 5
         self.sse_delay = 0.0
+        self.sse_trailer_delay = 0.0
         self.slow_delay = 0.3
         self.client_gone_events = 0
         super().__init__(("127.0.0.1", 0), _FakeUpstreamHandler)
@@ -132,6 +133,8 @@ class _FakeUpstreamHandler(BaseHTTPRequestHandler):
                     srv.client_gone_events += 1
                     break
             if completed:
+                if srv.sse_trailer_delay:
+                    time.sleep(srv.sse_trailer_delay)
                 try:
                     self.wfile.write(b"0\r\n\r\n")
                     self.wfile.flush()
@@ -482,6 +485,40 @@ class TestDataPlaneLeases(DataPlaneTestBase):
         self.mgr.reconcile(protected["lease_id"], False)
         self.assertTrue(wait_until(lambda: self.mgr.unload_gate()["allowed"], timeout=2.0))
         self.assertEqual(self.mgr.snapshot()["active_count"], 0)
+
+    def test_client_disconnect_after_upstream_eof_releases_lease(self):
+        # 上游已完整发送全部数据块（EOS），仅终块延迟；客户端读完数据即关闭。
+        # 终块写回时客户端已断开 → 应按"已完成"释放租约，而非进入
+        # upstream unknown 保守保护（否则 EOS 后客户端立即关闭的常见行为
+        # 会触发 600s 宽限，误伤空闲卸载）。
+        self.upstream.sse_chunks = 3
+        self.upstream.sse_delay = 0.05
+        self.upstream.sse_trailer_delay = 0.8
+        body = b'{"model":"m1","stream":true}'
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        req = (
+            "POST /v1/sse HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+            f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+        ).encode() + body
+        s.sendall(req)
+        buf = b""
+        deadline = time.time() + 5
+        while time.time() < deadline and buf.count(b"data: chunk") < 3:
+            piece = s.recv(4096)
+            if not piece:
+                break
+            buf += piece
+        self.assertGreaterEqual(buf.count(b"data: chunk"), 3)
+        s.close()
+        released = wait_until(
+            lambda: next((l for l in self.mgr.snapshot()["leases"]
+                          if l["source_class"] == "user" and l["state"] == "RELEASED"), None),
+            timeout=5.0)
+        self.assertIsNotNone(released, "EOS 后客户端断开应按完成释放租约")
+        self.assertIn(released["release_reason"],
+                      ("completed", "completed_client_closed_after_eos"))
+        self.assertTrue(self.mgr.unload_gate()["allowed"])
+        self.assertGreaterEqual(self.dp.snapshot()["metrics"]["client_disconnects"], 1)
 
     def test_concurrent_requests_distinct_leases(self):
         self.upstream.slow_delay = 0.4
