@@ -1,0 +1,2715 @@
+{
+  "section": "17.3.4 (+17.5.1 real-process part)",
+  "ts": "20270102-130028",
+  "notes": [
+    "vram_idle_before=438"
+  ],
+  "all_pass": true,
+  "checks": [
+    {
+      "id": "S1-start-tree",
+      "pass": true,
+      "detail": {
+        "start_sec": 40.0,
+        "server_pid": 36360,
+        "tree": [
+          {
+            "name": "strata-vision.exe",
+            "pid": 31856,
+            "ppid": 36360,
+            "in_job": true
+          },
+          {
+            "name": "strata.exe",
+            "pid": 13520,
+            "ppid": 36360,
+            "in_job": true
+          }
+        ],
+        "fsm": {
+          "schema_version": 2,
+          "server": {
+            "schema_version": 2,
+            "state": "SERVER_READY",
+            "revision": 134,
+            "writer_instance_id": "lc-bfc91b9d",
+            "updated_at": 1798865767.6076376,
+            "model_instance": null,
+            "load_timestamp": null,
+            "error": null,
+            "history": [
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798853597.2561402,
+                "by": "lc-5e28a045",
+                "revision": 1
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798853640.0014622,
+                "by": "lc-5e28a045",
+                "revision": 2
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798853843.8740902,
+                "by": "lc-5e28a045",
+                "revision": 3
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798853843.87809,
+                "by": "lc-5e28a045",
+                "revision": 4
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854553.849819,
+                "by": "lc-3c9a5b08",
+                "revision": 5
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854586.6939304,
+                "by": "lc-3c9a5b08",
+                "revision": 6
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854612.1531456,
+                "by": "lc-3c9a5b08",
+                "revision": 7
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854612.1571476,
+                "by": "lc-3c9a5b08",
+                "revision": 8
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854618.4254375,
+                "by": "lc-3c9a5b08",
+                "revision": 9
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854651.2636347,
+                "by": "lc-3c9a5b08",
+                "revision": 10
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854664.0989501,
+                "by": "lc-3c9a5b08",
+                "revision": 11
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854664.1039515,
+                "by": "lc-3c9a5b08",
+                "revision": 12
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854670.371897,
+                "by": "lc-3c9a5b08",
+                "revision": 13
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854702.6717317,
+                "by": "lc-3c9a5b08",
+                "revision": 14
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854716.6016388,
+                "by": "lc-3c9a5b08",
+                "revision": 15
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854716.60664,
+                "by": "lc-3c9a5b08",
+                "revision": 16
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854722.869387,
+                "by": "lc-3c9a5b08",
+                "revision": 17
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854755.173541,
+                "by": "lc-3c9a5b08",
+                "revision": 18
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854768.0421407,
+                "by": "lc-3c9a5b08",
+                "revision": 19
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854768.047141,
+                "by": "lc-3c9a5b08",
+                "revision": 20
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854774.322741,
+                "by": "lc-3c9a5b08",
+                "revision": 21
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854806.6301608,
+                "by": "lc-3c9a5b08",
+                "revision": 22
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854819.5341618,
+                "by": "lc-3c9a5b08",
+                "revision": 23
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854819.5401623,
+                "by": "lc-3c9a5b08",
+                "revision": 24
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854825.8030262,
+                "by": "lc-3c9a5b08",
+                "revision": 25
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854858.0843701,
+                "by": "lc-3c9a5b08",
+                "revision": 26
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854872.0232694,
+                "by": "lc-3c9a5b08",
+                "revision": 27
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854872.0282712,
+                "by": "lc-3c9a5b08",
+                "revision": 28
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854878.2902384,
+                "by": "lc-3c9a5b08",
+                "revision": 29
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854910.6026547,
+                "by": "lc-3c9a5b08",
+                "revision": 30
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854923.4634058,
+                "by": "lc-3c9a5b08",
+                "revision": 31
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854923.469408,
+                "by": "lc-3c9a5b08",
+                "revision": 32
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854929.7331195,
+                "by": "lc-3c9a5b08",
+                "revision": 33
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798854962.0133388,
+                "by": "lc-3c9a5b08",
+                "revision": 34
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798854974.847489,
+                "by": "lc-3c9a5b08",
+                "revision": 35
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798854974.8534918,
+                "by": "lc-3c9a5b08",
+                "revision": 36
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798854981.111801,
+                "by": "lc-3c9a5b08",
+                "revision": 37
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855013.9301188,
+                "by": "lc-3c9a5b08",
+                "revision": 38
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855026.7934108,
+                "by": "lc-3c9a5b08",
+                "revision": 39
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855026.7994118,
+                "by": "lc-3c9a5b08",
+                "revision": 40
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855033.069502,
+                "by": "lc-3c9a5b08",
+                "revision": 41
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855065.38443,
+                "by": "lc-3c9a5b08",
+                "revision": 42
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855078.2254891,
+                "by": "lc-3c9a5b08",
+                "revision": 43
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855078.2304888,
+                "by": "lc-3c9a5b08",
+                "revision": 44
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855084.4896119,
+                "by": "lc-3c9a5b08",
+                "revision": 45
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855117.3279028,
+                "by": "lc-3c9a5b08",
+                "revision": 46
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855457.425505,
+                "by": "lc-3c9a5b08",
+                "revision": 47
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855457.4305062,
+                "by": "lc-3c9a5b08",
+                "revision": 48
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855472.7509587,
+                "by": "lc-3c9a5b08",
+                "revision": 49
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855504.5505352,
+                "by": "lc-3c9a5b08",
+                "revision": 50
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855524.7528036,
+                "by": "lc-3c9a5b08",
+                "revision": 51
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855524.7578037,
+                "by": "lc-3c9a5b08",
+                "revision": 52
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855528.0061512,
+                "by": "lc-3c9a5b08",
+                "revision": 53
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855560.2887197,
+                "by": "lc-3c9a5b08",
+                "revision": 54
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855570.0009458,
+                "by": "lc-3c9a5b08",
+                "revision": 55
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855570.0069475,
+                "by": "lc-3c9a5b08",
+                "revision": 56
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855587.8735044,
+                "by": "lc-3c9a5b08",
+                "revision": 57
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855620.1607993,
+                "by": "lc-3c9a5b08",
+                "revision": 58
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855690.1390967,
+                "by": "lc-3c9a5b08",
+                "revision": 59
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855690.1450984,
+                "by": "lc-3c9a5b08",
+                "revision": 60
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855693.3851364,
+                "by": "lc-3c9a5b08",
+                "revision": 61
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855726.1238496,
+                "by": "lc-3c9a5b08",
+                "revision": 62
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798855737.02583,
+                "by": "lc-3c9a5b08",
+                "revision": 63
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798855737.0318308,
+                "by": "lc-3c9a5b08",
+                "revision": 64
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798855758.3720498,
+                "by": "lc-3c9a5b08",
+                "revision": 65
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798855793.196249,
+                "by": "lc-3c9a5b08",
+                "revision": 66
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798856005.77632,
+                "by": "lc-3c9a5b08",
+                "revision": 67
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798856005.782322,
+                "by": "lc-3c9a5b08",
+                "revision": 68
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798856009.0141919,
+                "by": "lc-3c9a5b08",
+                "revision": 69
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798856040.7289948,
+                "by": "lc-3c9a5b08",
+                "revision": 70
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798856050.4804306,
+                "by": "lc-3c9a5b08",
+                "revision": 71
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798856050.4854305,
+                "by": "lc-3c9a5b08",
+                "revision": 72
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798856180.4018948,
+                "by": "lc-3c9a5b08",
+                "revision": 73
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798856211.6108568,
+                "by": "lc-3c9a5b08",
+                "revision": 74
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798856535.9987602,
+                "by": "lc-3c9a5b08",
+                "revision": 75
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798856536.004761,
+                "by": "lc-3c9a5b08",
+                "revision": 76
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798856929.8014517,
+                "by": "lc-8faf170c",
+                "revision": 77
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798856961.5331612,
+                "by": "lc-8faf170c",
+                "revision": 78
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798857049.025926,
+                "by": "lc-8faf170c",
+                "revision": 79
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798857049.0319278,
+                "by": "lc-8faf170c",
+                "revision": 80
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798857052.2851372,
+                "by": "lc-8faf170c",
+                "revision": 81
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798857083.5279872,
+                "by": "lc-8faf170c",
+                "revision": 82
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798857136.9726324,
+                "by": "lc-8faf170c",
+                "revision": 83
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798857136.9876363,
+                "by": "lc-8faf170c",
+                "revision": 84
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798857248.5468996,
+                "by": "lc-7f729971",
+                "revision": 85
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798857280.770698,
+                "by": "lc-7f729971",
+                "revision": 86
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798857395.655575,
+                "by": "lc-7f729971",
+                "revision": 87
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798857395.6615767,
+                "by": "lc-7f729971",
+                "revision": 88
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798857450.2337465,
+                "by": "lc-7f729971",
+                "revision": 89
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798857482.4564843,
+                "by": "lc-7f729971",
+                "revision": 90
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798857838.5029206,
+                "by": "lc-7f729971",
+                "revision": 91
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798857838.5099216,
+                "by": "lc-7f729971",
+                "revision": 92
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798857848.0255754,
+                "by": "lc-7f729971",
+                "revision": 93
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798857880.7739425,
+                "by": "lc-7f729971",
+                "revision": 94
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798857972.847317,
+                "by": "lc-7f729971",
+                "revision": 95
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798857972.8533187,
+                "by": "lc-7f729971",
+                "revision": 96
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798857982.4146981,
+                "by": "lc-7f729971",
+                "revision": 97
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798858015.1818783,
+                "by": "lc-7f729971",
+                "revision": 98
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798858048.4485166,
+                "by": "lc-7f729971",
+                "revision": 99
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798858048.4545174,
+                "by": "lc-7f729971",
+                "revision": 100
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798858577.2296486,
+                "by": "lc-7f729971",
+                "revision": 101
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798858608.950315,
+                "by": "lc-7f729971",
+                "revision": 102
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798858746.2339158,
+                "by": "lc-7f729971",
+                "revision": 103
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798858746.240917,
+                "by": "lc-7f729971",
+                "revision": 104
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798858761.7917233,
+                "by": "lc-7f729971",
+                "revision": 105
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798858793.4988163,
+                "by": "lc-7f729971",
+                "revision": 106
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798859071.546531,
+                "by": "lc-7f729971",
+                "revision": 107
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798859071.5532405,
+                "by": "lc-7f729971",
+                "revision": 108
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798859343.7989726,
+                "by": "lc-7f729971",
+                "revision": 109
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798859376.0143728,
+                "by": "lc-7f729971",
+                "revision": 110
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798859401.3057694,
+                "by": "lc-7f729971",
+                "revision": 111
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798859401.31277,
+                "by": "lc-7f729971",
+                "revision": 112
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798862452.1098933,
+                "by": "lc-7f729971",
+                "revision": 113
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798862484.2722957,
+                "by": "lc-7f729971",
+                "revision": 114
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798862500.3612573,
+                "by": "lc-7f729971",
+                "revision": 115
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798862500.3682585,
+                "by": "lc-7f729971",
+                "revision": 116
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798862566.9718456,
+                "by": "lc-7f729971",
+                "revision": 117
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798862599.1152132,
+                "by": "lc-7f729971",
+                "revision": 118
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798862912.8495188,
+                "by": "lc-7f729971",
+                "revision": 119
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798862912.8567398,
+                "by": "lc-7f729971",
+                "revision": 120
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798864593.171116,
+                "by": "lc-293e7620",
+                "revision": 121
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798864624.8555734,
+                "by": "lc-293e7620",
+                "revision": 122
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798864695.784001,
+                "by": "lc-293e7620",
+                "revision": 123
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798864695.791003,
+                "by": "lc-293e7620",
+                "revision": 124
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798865417.611121,
+                "by": "lc-bfc91b9d",
+                "revision": 125
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798865449.8196461,
+                "by": "lc-bfc91b9d",
+                "revision": 126
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798865520.363926,
+                "by": "lc-bfc91b9d",
+                "revision": 127
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798865520.3709273,
+                "by": "lc-bfc91b9d",
+                "revision": 128
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798865526.714678,
+                "by": "lc-bfc91b9d",
+                "revision": 129
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798865558.4834256,
+                "by": "lc-bfc91b9d",
+                "revision": 130
+              },
+              {
+                "event": "stop",
+                "state": "STOPPING",
+                "at": 1798865572.4416814,
+                "by": "lc-bfc91b9d",
+                "revision": 131
+              },
+              {
+                "event": "stopped",
+                "state": "STOPPED",
+                "at": 1798865572.4486828,
+                "by": "lc-bfc91b9d",
+                "revision": 132
+              },
+              {
+                "event": "start",
+                "state": "STARTING",
+                "at": 1798865735.8164144,
+                "by": "lc-bfc91b9d",
+                "revision": 133
+              },
+              {
+                "event": "ready",
+                "state": "SERVER_READY",
+                "at": 1798865767.6076376,
+                "by": "lc-bfc91b9d",
+                "revision": 134
+              }
+            ]
+          },
+          "model": {
+            "schema_version": 2,
+            "state": "INFERENCE_READY",
+            "revision": 236,
+            "writer_instance_id": "lc-bfc91b9d",
+            "updated_at": 1798865767.7436647,
+            "model_instance": "7acc3bf1462d4bcebfa7906a1f769515",
+            "load_timestamp": 1798865767.6386452,
+            "error": null,
+            "history": [
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798853640.0064619,
+                "by": "lc-5e28a045",
+                "revision": 1
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798853640.0104632,
+                "by": "lc-5e28a045",
+                "revision": 2
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798853640.016413,
+                "by": "lc-5e28a045",
+                "revision": 3
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798853640.023417,
+                "by": "lc-5e28a045",
+                "revision": 4
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798853640.1514459,
+                "by": "lc-5e28a045",
+                "revision": 5
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798853839.8421612,
+                "by": "lc-5e28a045",
+                "revision": 6
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798853843.869088,
+                "by": "lc-5e28a045",
+                "revision": 7
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854586.6979308,
+                "by": "lc-3c9a5b08",
+                "revision": 8
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854586.7029338,
+                "by": "lc-3c9a5b08",
+                "revision": 9
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854586.7069333,
+                "by": "lc-3c9a5b08",
+                "revision": 10
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854586.7139354,
+                "by": "lc-3c9a5b08",
+                "revision": 11
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854586.834378,
+                "by": "lc-3c9a5b08",
+                "revision": 12
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854608.1270497,
+                "by": "lc-3c9a5b08",
+                "revision": 13
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854612.1491458,
+                "by": "lc-3c9a5b08",
+                "revision": 14
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854651.268635,
+                "by": "lc-3c9a5b08",
+                "revision": 15
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854651.2736368,
+                "by": "lc-3c9a5b08",
+                "revision": 16
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854651.277638,
+                "by": "lc-3c9a5b08",
+                "revision": 17
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854651.293642,
+                "by": "lc-3c9a5b08",
+                "revision": 18
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854651.4186692,
+                "by": "lc-3c9a5b08",
+                "revision": 19
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854660.0732675,
+                "by": "lc-3c9a5b08",
+                "revision": 20
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854664.0939484,
+                "by": "lc-3c9a5b08",
+                "revision": 21
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854702.6777341,
+                "by": "lc-3c9a5b08",
+                "revision": 22
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854702.682734,
+                "by": "lc-3c9a5b08",
+                "revision": 23
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854702.687735,
+                "by": "lc-3c9a5b08",
+                "revision": 24
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854702.6947372,
+                "by": "lc-3c9a5b08",
+                "revision": 25
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854702.8173857,
+                "by": "lc-3c9a5b08",
+                "revision": 26
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854712.5658588,
+                "by": "lc-3c9a5b08",
+                "revision": 27
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854716.5966365,
+                "by": "lc-3c9a5b08",
+                "revision": 28
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854755.1785429,
+                "by": "lc-3c9a5b08",
+                "revision": 29
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854755.1827564,
+                "by": "lc-3c9a5b08",
+                "revision": 30
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854755.1877596,
+                "by": "lc-3c9a5b08",
+                "revision": 31
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854755.1947606,
+                "by": "lc-3c9a5b08",
+                "revision": 32
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854755.3167872,
+                "by": "lc-3c9a5b08",
+                "revision": 33
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854764.0108795,
+                "by": "lc-3c9a5b08",
+                "revision": 34
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854768.0361392,
+                "by": "lc-3c9a5b08",
+                "revision": 35
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854806.6351616,
+                "by": "lc-3c9a5b08",
+                "revision": 36
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854806.642164,
+                "by": "lc-3c9a5b08",
+                "revision": 37
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854806.6471643,
+                "by": "lc-3c9a5b08",
+                "revision": 38
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854806.6561666,
+                "by": "lc-3c9a5b08",
+                "revision": 39
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854806.780543,
+                "by": "lc-3c9a5b08",
+                "revision": 40
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854815.505067,
+                "by": "lc-3c9a5b08",
+                "revision": 41
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854819.5301604,
+                "by": "lc-3c9a5b08",
+                "revision": 42
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854858.0893712,
+                "by": "lc-3c9a5b08",
+                "revision": 43
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854858.0933723,
+                "by": "lc-3c9a5b08",
+                "revision": 44
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854858.0983734,
+                "by": "lc-3c9a5b08",
+                "revision": 45
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854858.106376,
+                "by": "lc-3c9a5b08",
+                "revision": 46
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854858.2294028,
+                "by": "lc-3c9a5b08",
+                "revision": 47
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854867.9931476,
+                "by": "lc-3c9a5b08",
+                "revision": 48
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854872.018268,
+                "by": "lc-3c9a5b08",
+                "revision": 49
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854910.607656,
+                "by": "lc-3c9a5b08",
+                "revision": 50
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854910.613658,
+                "by": "lc-3c9a5b08",
+                "revision": 51
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854910.618659,
+                "by": "lc-3c9a5b08",
+                "revision": 52
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854910.6256604,
+                "by": "lc-3c9a5b08",
+                "revision": 53
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854910.7512403,
+                "by": "lc-3c9a5b08",
+                "revision": 54
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854919.4157274,
+                "by": "lc-3c9a5b08",
+                "revision": 55
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854923.4564047,
+                "by": "lc-3c9a5b08",
+                "revision": 56
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798854962.0183406,
+                "by": "lc-3c9a5b08",
+                "revision": 57
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798854962.025343,
+                "by": "lc-3c9a5b08",
+                "revision": 58
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798854962.0303428,
+                "by": "lc-3c9a5b08",
+                "revision": 59
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798854962.038346,
+                "by": "lc-3c9a5b08",
+                "revision": 60
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798854962.1623724,
+                "by": "lc-3c9a5b08",
+                "revision": 61
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798854970.8232162,
+                "by": "lc-3c9a5b08",
+                "revision": 62
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798854974.842489,
+                "by": "lc-3c9a5b08",
+                "revision": 63
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855013.9411228,
+                "by": "lc-3c9a5b08",
+                "revision": 64
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855013.9471238,
+                "by": "lc-3c9a5b08",
+                "revision": 65
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855013.9531255,
+                "by": "lc-3c9a5b08",
+                "revision": 66
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855013.9601264,
+                "by": "lc-3c9a5b08",
+                "revision": 67
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855014.0839899,
+                "by": "lc-3c9a5b08",
+                "revision": 68
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855022.7652407,
+                "by": "lc-3c9a5b08",
+                "revision": 69
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855026.7874088,
+                "by": "lc-3c9a5b08",
+                "revision": 70
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855065.3894308,
+                "by": "lc-3c9a5b08",
+                "revision": 71
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855065.395433,
+                "by": "lc-3c9a5b08",
+                "revision": 72
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855065.4004343,
+                "by": "lc-3c9a5b08",
+                "revision": 73
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855065.4084353,
+                "by": "lc-3c9a5b08",
+                "revision": 74
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855065.5334628,
+                "by": "lc-3c9a5b08",
+                "revision": 75
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855074.1969476,
+                "by": "lc-3c9a5b08",
+                "revision": 76
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855078.219487,
+                "by": "lc-3c9a5b08",
+                "revision": 77
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855117.3339052,
+                "by": "lc-3c9a5b08",
+                "revision": 78
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855117.3399055,
+                "by": "lc-3c9a5b08",
+                "revision": 79
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855117.3449066,
+                "by": "lc-3c9a5b08",
+                "revision": 80
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855117.3529084,
+                "by": "lc-3c9a5b08",
+                "revision": 81
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855117.4779363,
+                "by": "lc-3c9a5b08",
+                "revision": 82
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855453.3926368,
+                "by": "lc-3c9a5b08",
+                "revision": 83
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855457.4195037,
+                "by": "lc-3c9a5b08",
+                "revision": 84
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855504.5560803,
+                "by": "lc-3c9a5b08",
+                "revision": 85
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855504.5610812,
+                "by": "lc-3c9a5b08",
+                "revision": 86
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855504.5670831,
+                "by": "lc-3c9a5b08",
+                "revision": 87
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855504.5750859,
+                "by": "lc-3c9a5b08",
+                "revision": 88
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855504.6991122,
+                "by": "lc-3c9a5b08",
+                "revision": 89
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855520.7229402,
+                "by": "lc-3c9a5b08",
+                "revision": 90
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855524.7468014,
+                "by": "lc-3c9a5b08",
+                "revision": 91
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855560.2947204,
+                "by": "lc-3c9a5b08",
+                "revision": 92
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855560.3007221,
+                "by": "lc-3c9a5b08",
+                "revision": 93
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855560.305724,
+                "by": "lc-3c9a5b08",
+                "revision": 94
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855560.313726,
+                "by": "lc-3c9a5b08",
+                "revision": 95
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855560.4377527,
+                "by": "lc-3c9a5b08",
+                "revision": 96
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855565.9736965,
+                "by": "lc-3c9a5b08",
+                "revision": 97
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855569.9949453,
+                "by": "lc-3c9a5b08",
+                "revision": 98
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855620.1657996,
+                "by": "lc-3c9a5b08",
+                "revision": 99
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855620.1718018,
+                "by": "lc-3c9a5b08",
+                "revision": 100
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855620.177803,
+                "by": "lc-3c9a5b08",
+                "revision": 101
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855620.1868057,
+                "by": "lc-3c9a5b08",
+                "revision": 102
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855620.3138335,
+                "by": "lc-3c9a5b08",
+                "revision": 103
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855686.1102412,
+                "by": "lc-3c9a5b08",
+                "revision": 104
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855690.133096,
+                "by": "lc-3c9a5b08",
+                "revision": 105
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855726.1298513,
+                "by": "lc-3c9a5b08",
+                "revision": 106
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855726.135852,
+                "by": "lc-3c9a5b08",
+                "revision": 107
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855726.1418529,
+                "by": "lc-3c9a5b08",
+                "revision": 108
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855726.1498551,
+                "by": "lc-3c9a5b08",
+                "revision": 109
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855726.2611735,
+                "by": "lc-3c9a5b08",
+                "revision": 110
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798855732.9905202,
+                "by": "lc-3c9a5b08",
+                "revision": 111
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798855737.0188272,
+                "by": "lc-3c9a5b08",
+                "revision": 112
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798855793.2032511,
+                "by": "lc-3c9a5b08",
+                "revision": 113
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798855793.2092516,
+                "by": "lc-3c9a5b08",
+                "revision": 114
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798855793.2152526,
+                "by": "lc-3c9a5b08",
+                "revision": 115
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798855793.2232554,
+                "by": "lc-3c9a5b08",
+                "revision": 116
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798855793.3582847,
+                "by": "lc-3c9a5b08",
+                "revision": 117
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798856001.6875005,
+                "by": "lc-3c9a5b08",
+                "revision": 118
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798856005.770461,
+                "by": "lc-3c9a5b08",
+                "revision": 119
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798856040.7345011,
+                "by": "lc-3c9a5b08",
+                "revision": 120
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798856040.7405026,
+                "by": "lc-3c9a5b08",
+                "revision": 121
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798856040.7465036,
+                "by": "lc-3c9a5b08",
+                "revision": 122
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798856040.7925143,
+                "by": "lc-3c9a5b08",
+                "revision": 123
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798856040.9272902,
+                "by": "lc-3c9a5b08",
+                "revision": 124
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798856046.463477,
+                "by": "lc-3c9a5b08",
+                "revision": 125
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798856050.474428,
+                "by": "lc-3c9a5b08",
+                "revision": 126
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798856211.616859,
+                "by": "lc-3c9a5b08",
+                "revision": 127
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798856211.62286,
+                "by": "lc-3c9a5b08",
+                "revision": 128
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798856211.6288621,
+                "by": "lc-3c9a5b08",
+                "revision": 129
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798856211.6368635,
+                "by": "lc-3c9a5b08",
+                "revision": 130
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798856211.746524,
+                "by": "lc-3c9a5b08",
+                "revision": 131
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798856531.9703388,
+                "by": "lc-3c9a5b08",
+                "revision": 132
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798856535.9917574,
+                "by": "lc-3c9a5b08",
+                "revision": 133
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798856961.5391626,
+                "by": "lc-8faf170c",
+                "revision": 134
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798856961.546164,
+                "by": "lc-8faf170c",
+                "revision": 135
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798856961.551165,
+                "by": "lc-8faf170c",
+                "revision": 136
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798856961.5601678,
+                "by": "lc-8faf170c",
+                "revision": 137
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798856961.683195,
+                "by": "lc-8faf170c",
+                "revision": 138
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798857045.0025778,
+                "by": "lc-8faf170c",
+                "revision": 139
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798857049.0199242,
+                "by": "lc-8faf170c",
+                "revision": 140
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798857083.5339923,
+                "by": "lc-8faf170c",
+                "revision": 141
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798857083.5419943,
+                "by": "lc-8faf170c",
+                "revision": 142
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798857083.5479958,
+                "by": "lc-8faf170c",
+                "revision": 143
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798857083.5559971,
+                "by": "lc-8faf170c",
+                "revision": 144
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798857083.6610208,
+                "by": "lc-8faf170c",
+                "revision": 145
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798857132.9466295,
+                "by": "lc-8faf170c",
+                "revision": 146
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798857136.966555,
+                "by": "lc-8faf170c",
+                "revision": 147
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798857280.7766986,
+                "by": "lc-7f729971",
+                "revision": 148
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798857280.7827005,
+                "by": "lc-7f729971",
+                "revision": 149
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798857280.7897034,
+                "by": "lc-7f729971",
+                "revision": 150
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798857280.7977042,
+                "by": "lc-7f729971",
+                "revision": 151
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798857280.9067283,
+                "by": "lc-7f729971",
+                "revision": 152
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798857391.6302764,
+                "by": "lc-7f729971",
+                "revision": 153
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798857395.6485739,
+                "by": "lc-7f729971",
+                "revision": 154
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798857482.462486,
+                "by": "lc-7f729971",
+                "revision": 155
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798857482.4694872,
+                "by": "lc-7f729971",
+                "revision": 156
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798857482.4754887,
+                "by": "lc-7f729971",
+                "revision": 157
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798857482.484491,
+                "by": "lc-7f729971",
+                "revision": 158
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798857482.600516,
+                "by": "lc-7f729971",
+                "revision": 159
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798857834.4769702,
+                "by": "lc-7f729971",
+                "revision": 160
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798857838.4959197,
+                "by": "lc-7f729971",
+                "revision": 161
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798857880.780944,
+                "by": "lc-7f729971",
+                "revision": 162
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798857880.787945,
+                "by": "lc-7f729971",
+                "revision": 163
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798857880.794947,
+                "by": "lc-7f729971",
+                "revision": 164
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798857880.8039498,
+                "by": "lc-7f729971",
+                "revision": 165
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798857880.9954114,
+                "by": "lc-7f729971",
+                "revision": 166
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798857968.7671595,
+                "by": "lc-7f729971",
+                "revision": 167
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798857972.840316,
+                "by": "lc-7f729971",
+                "revision": 168
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798858015.1888797,
+                "by": "lc-7f729971",
+                "revision": 169
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798858015.1948807,
+                "by": "lc-7f729971",
+                "revision": 170
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798858015.2018821,
+                "by": "lc-7f729971",
+                "revision": 171
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798858015.210885,
+                "by": "lc-7f729971",
+                "revision": 172
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798858015.3409138,
+                "by": "lc-7f729971",
+                "revision": 173
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798858044.4127316,
+                "by": "lc-7f729971",
+                "revision": 174
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798858048.4415145,
+                "by": "lc-7f729971",
+                "revision": 175
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798858608.9573166,
+                "by": "lc-7f729971",
+                "revision": 176
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798858608.9643183,
+                "by": "lc-7f729971",
+                "revision": 177
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798858608.9713202,
+                "by": "lc-7f729971",
+                "revision": 178
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798858608.997326,
+                "by": "lc-7f729971",
+                "revision": 179
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798858609.1153524,
+                "by": "lc-7f729971",
+                "revision": 180
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798858742.1948235,
+                "by": "lc-7f729971",
+                "revision": 181
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798858746.227914,
+                "by": "lc-7f729971",
+                "revision": 182
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798858793.5058174,
+                "by": "lc-7f729971",
+                "revision": 183
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798858793.5128193,
+                "by": "lc-7f729971",
+                "revision": 184
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798858793.5188203,
+                "by": "lc-7f729971",
+                "revision": 185
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798858793.5268219,
+                "by": "lc-7f729971",
+                "revision": 186
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798858793.6358466,
+                "by": "lc-7f729971",
+                "revision": 187
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798859067.5099814,
+                "by": "lc-7f729971",
+                "revision": 188
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798859071.5395293,
+                "by": "lc-7f729971",
+                "revision": 189
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798859376.0213737,
+                "by": "lc-7f729971",
+                "revision": 190
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798859376.0283756,
+                "by": "lc-7f729971",
+                "revision": 191
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798859376.034377,
+                "by": "lc-7f729971",
+                "revision": 192
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798859376.0433793,
+                "by": "lc-7f729971",
+                "revision": 193
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798859376.1674068,
+                "by": "lc-7f729971",
+                "revision": 194
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798859397.271572,
+                "by": "lc-7f729971",
+                "revision": 195
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798859401.298767,
+                "by": "lc-7f729971",
+                "revision": 196
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798862484.2802207,
+                "by": "lc-7f729971",
+                "revision": 197
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798862484.2862222,
+                "by": "lc-7f729971",
+                "revision": 198
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798862484.293224,
+                "by": "lc-7f729971",
+                "revision": 199
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798862484.3172293,
+                "by": "lc-7f729971",
+                "revision": 200
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798862484.5060072,
+                "by": "lc-7f729971",
+                "revision": 201
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798862496.3297713,
+                "by": "lc-7f729971",
+                "revision": 202
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798862500.3542552,
+                "by": "lc-7f729971",
+                "revision": 203
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798862599.1222146,
+                "by": "lc-7f729971",
+                "revision": 204
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798862599.129216,
+                "by": "lc-7f729971",
+                "revision": 205
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798862599.1362178,
+                "by": "lc-7f729971",
+                "revision": 206
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798862599.1452203,
+                "by": "lc-7f729971",
+                "revision": 207
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798862599.2938592,
+                "by": "lc-7f729971",
+                "revision": 208
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798862908.821003,
+                "by": "lc-7f729971",
+                "revision": 209
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798862912.842517,
+                "by": "lc-7f729971",
+                "revision": 210
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798864624.862575,
+                "by": "lc-293e7620",
+                "revision": 211
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798864624.869577,
+                "by": "lc-293e7620",
+                "revision": 212
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798864624.8765788,
+                "by": "lc-293e7620",
+                "revision": 213
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798864624.8855805,
+                "by": "lc-293e7620",
+                "revision": 214
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798864625.009608,
+                "by": "lc-293e7620",
+                "revision": 215
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798864691.7611098,
+                "by": "lc-293e7620",
+                "revision": 216
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798864695.775999,
+                "by": "lc-293e7620",
+                "revision": 217
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798865449.8266478,
+                "by": "lc-bfc91b9d",
+                "revision": 218
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798865449.8336492,
+                "by": "lc-bfc91b9d",
+                "revision": 219
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798865449.840651,
+                "by": "lc-bfc91b9d",
+                "revision": 220
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798865449.869658,
+                "by": "lc-bfc91b9d",
+                "revision": 221
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798865449.9996483,
+                "by": "lc-bfc91b9d",
+                "revision": 222
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798865516.317579,
+                "by": "lc-bfc91b9d",
+                "revision": 223
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798865520.355925,
+                "by": "lc-bfc91b9d",
+                "revision": 224
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798865558.4914281,
+                "by": "lc-bfc91b9d",
+                "revision": 225
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798865558.4984298,
+                "by": "lc-bfc91b9d",
+                "revision": 226
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798865558.5054307,
+                "by": "lc-bfc91b9d",
+                "revision": 227
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798865558.5164332,
+                "by": "lc-bfc91b9d",
+                "revision": 228
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798865558.6250978,
+                "by": "lc-bfc91b9d",
+                "revision": 229
+              },
+              {
+                "event": "unload",
+                "state": "UNLOADING",
+                "at": 1798865568.4105206,
+                "by": "lc-bfc91b9d",
+                "revision": 230
+              },
+              {
+                "event": "unloaded",
+                "state": "UNLOADED",
+                "at": 1798865572.4326782,
+                "by": "lc-bfc91b9d",
+                "revision": 231
+              },
+              {
+                "event": "request_load",
+                "state": "LOAD_REQUESTED",
+                "at": 1798865767.6146395,
+                "by": "lc-bfc91b9d",
+                "revision": 232
+              },
+              {
+                "event": "wait_resource",
+                "state": "WAITING_FOR_RESOURCE",
+                "at": 1798865767.6226423,
+                "by": "lc-bfc91b9d",
+                "revision": 233
+              },
+              {
+                "event": "load",
+                "state": "LOADING",
+                "at": 1798865767.6296437,
+                "by": "lc-bfc91b9d",
+                "revision": 234
+              },
+              {
+                "event": "resident",
+                "state": "RESIDENT",
+                "at": 1798865767.6386452,
+                "by": "lc-bfc91b9d",
+                "revision": 235
+              },
+              {
+                "event": "inference_ready",
+                "state": "INFERENCE_READY",
+                "at": 1798865767.7436647,
+                "by": "lc-bfc91b9d",
+                "revision": 236
+              }
+            ]
+          },
+          "model_key": "qwen4-gsq-rco-uncensored-iq3xs"
+        }
+      }
+    },
+    {
+      "id": "S2-all-in-job-object",
+      "pass": true,
+      "detail": {
+        "in_job": {
+          "strata-vision.exe": true,
+          "strata.exe": true
+        }
+      }
+    },
+    {
+      "id": "S3-vram-loaded",
+      "pass": true,
+      "detail": {
+        "vram_loaded_mib": 9171,
+        "vram_idle_before_mib": 438
+      }
+    },
+    {
+      "id": "S4-kill-engine-detected-recovered",
+      "pass": true,
+      "detail": {
+        "killed": 13520,
+        "detected": true,
+        "recover_sec": 106.0,
+        "server_pid_after": 26184
+      }
+    },
+    {
+      "id": "S5-kill-supervisor-job-contains-and-reload",
+      "pass": true,
+      "detail": {
+        "killed": 26184,
+        "children_died": true,
+        "orphans": [],
+        "recover_sec": 106.0,
+        "server_pid_after": 30288,
+        "supervisor_name": "python.exe",
+        "tree_before": [
+          {
+            "name": "strata-vision.exe",
+            "pid": 14068,
+            "ppid": 26184,
+            "in_job": true
+          },
+          {
+            "name": "strata.exe",
+            "pid": 33420,
+            "ppid": 26184,
+            "in_job": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "S6-stop-ports-vram-clean",
+      "pass": true,
+      "detail": {
+        "stop_sec": 12.0,
+        "leftover": [],
+        "port_11501_listening": false,
+        "vram_after_mib": 374,
+        "vram_idle_before_mib": 438
+      }
+    }
+  ]
+}

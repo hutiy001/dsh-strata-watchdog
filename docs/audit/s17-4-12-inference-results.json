@@ -1,0 +1,110 @@
+{
+  "ts": "2027-01-02 13:04:42",
+  "passed": 8,
+  "total": 8,
+  "results": [
+    {
+      "name": "S1a-plain-text",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "len": 67,
+        "head": "专利优先审查是指申请人向国家知识产权局提出请求，使符合特定条件的专利申请进入加速审查程序，从而缩短授权周期、更快获得专利"
+      }
+    },
+    {
+      "name": "S1b-multi-turn",
+      "ok": true,
+      "detail": {
+        "status": [
+          200,
+          200,
+          200
+        ],
+        "name_ok": true,
+        "num_ok": true,
+        "ans2": "你叫小明。",
+        "ans3": "47"
+      }
+    },
+    {
+      "name": "S1c-tool-call",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "tool_calls": 1,
+        "name": "get_weather",
+        "content_head": ""
+      }
+    },
+    {
+      "name": "S1d-long-text",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "prompt_chars": 4440,
+        "ans": "**检测装配体零部件间的空间冲突，输出干涉报告。**\n（含静态、动态与碰撞检测三种模式）"
+      }
+    },
+    {
+      "name": "S1e-concurrent-4",
+      "ok": true,
+      "detail": {
+        "wall_s": 2.1,
+        "results": {
+          "0": {
+            "status": 200,
+            "len": 84
+          },
+          "2": {
+            "status": 200,
+            "len": 92
+          },
+          "3": {
+            "status": 200,
+            "len": 110
+          },
+          "1": {
+            "status": 200,
+            "len": 98
+          }
+        }
+      }
+    },
+    {
+      "name": "S2a-long-sse",
+      "ok": true,
+      "detail": {
+        "ttft_s": 0.129,
+        "chunks": 267,
+        "gap_p50_s": 0.007,
+        "gap_max_s": 0.015,
+        "finish_reason": "stop",
+        "total_s": 2.13,
+        "text_len": 447,
+        "aborted": false
+      }
+    },
+    {
+      "name": "S2b-disconnect-cleanup",
+      "ok": true,
+      "detail": {
+        "abort": {
+          "chunks": 3,
+          "total_s": 0.15
+        },
+        "proxy_next": 200,
+        "direct_next": 200
+      }
+    },
+    {
+      "name": "S2c-heartbeat-healthy",
+      "ok": true,
+      "detail": {
+        "running": true,
+        "healthy": true,
+        "lease_hold": false
+      }
+    }
+  ]
+}

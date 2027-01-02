@@ -17,8 +17,11 @@ action=stopped 就会 taskkill server.py 并等 strata.exe 真退出、把 Q6_K 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
+import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -39,6 +42,19 @@ WATCHDOG_STALE_SEC = 40
 # 加上 shutdown() 里 wait_engines_gone(engine_exit_timeout_sec=90)，给足 150s。
 STOP_TIMEOUT_SEC = 150
 
+# 进程级唯一序号（临时文件名用）。为什么不用 `threading.get_ident()`：
+# CPython 会回收并重新分配已退出线程的 ident —— 实测连续创建 8 个线程只有
+# 2 个不同 ident，两个存活线程因此共用同一个临时文件名 → 互相截断。
+# 计数器必须是**进程级**的：每线程各一个的话两个线程都从 1 开始，仍会撞名。
+_TMP_SEQ_GUARD = threading.Lock()
+_TMP_SEQ = itertools.count(1)
+
+
+def _next_tmp_seq() -> int:
+    """返回进程级下一个临时名序号（单调递增，永不复用）。"""
+    with _TMP_SEQ_GUARD:
+        return next(_TMP_SEQ)
+
 
 def load_json(path: Path, default):
     """读 JSON。与守夜人 watchdog_service.load_json 保持同一口径（第十五轮对齐）：
@@ -54,11 +70,50 @@ def load_json(path: Path, default):
 
 
 def dump_json(path: Path, data: dict) -> None:
+    """原子写 JSON（临时文件 → 原子替换）。
+
+    为什么这里有本地退避封装而不用 V2 的
+    `watchdog.infrastructure.persistence.replace_with_retry`：
+    本文件是 **V1 部署载荷**（部署时按「技能目录/scripts/*.py」散文件拷贝，
+    现场没有 `watchdog` 包可 import，跨包 import 会直接 ImportError）。
+    V2 侧的唯一真源仍在 `watchdog/infrastructure/persistence.py`。
+
+    两处要点：
+
+    1. 临时文件名带 pid + 进程级唯一序号。原来是 `path.with_suffix(".tmp")`（固定名），
+       而 `runtime/request.json` **由两个进程写**（守夜人 watchdog_service.py 与
+       本管家脚本）—— 两进程共用同一个 `request.tmp` 会互相截断，写出半截 JSON。
+    2. Windows 上目标文件正被另一个 replace 独占时，落败方会抛
+       `PermissionError: [WinError 5]`。这是文件系统的既有行为，不是逻辑错误，
+       故做有限次退避重试；重试耗尽仍原样抛出（不吞错）。
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), _next_tmp_seq()))
     with tmp.open("w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=2)
-    tmp.replace(path)
+    _replace_with_retry(tmp, path)
+
+
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 12, backoff_sec: float = 0.01) -> None:
+    """原子替换，Windows 独占冲突时有限次退避重试（不吞错）。
+
+    与 V2 共享原语 `watchdog.infrastructure.persistence.replace_with_retry` 同语义：
+    只对 `PermissionError`（Windows WinError 5，目标文件正被另一个 replace 独占）
+    退避重试，backoff 递增；重试耗尽**原样抛出**（不吞错、不降级）。
+    """
+    last: PermissionError | None = None
+    total = max(1, int(attempts))
+    for attempt in range(total):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            last = exc
+            if attempt + 1 >= total:
+                break
+            time.sleep(max(0.0, float(backoff_sec)) * (attempt + 1))
+    if last is not None:
+        raise last
 
 
 def load_config() -> dict:

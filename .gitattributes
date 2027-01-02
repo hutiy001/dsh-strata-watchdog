@@ -1,0 +1,38 @@
+# 统一按 LF 存储与检出。
+#
+# 为什么需要：本仓库的「仓库 ↔ 部署哈希对账闸」
+# （watchdog/scripts/verify-deploy-parity.ps1）比较的是**仓库工作区文件**与
+# **线上部署文件**的 SHA256。若 Git 按 core.autocrlf=true 在检出时把 LF 转成
+# CRLF，工作区字节就会与仓库里存的 blob（LF）不一致，导致：
+#   1) 对账闸在「刚部署完」时误报 DIFF；
+#   2) 同一份代码在不同机器上算出不同哈希，冻结面闸不可复现。
+#
+# 规则：
+#   * text=auto eol=lf —— 文本文件统一 LF 存储、LF 检出；
+#   *.ps1 / *.bat 同样按 LF 存储（Windows PowerShell 5.1 与 pwsh 均接受 LF）；
+#   *.png / *.jpg / *.gguf 等二进制一律不做任何转换（-text）。
+#   * 显式声明 *.json 为 text —— 避免 JSON 里出现 CRLF 影响跨平台哈希比对。
+* text=auto eol=lf
+
+*.py    text eol=lf
+*.ps1   text eol=lf
+*.mjs   text eol=lf
+*.js    text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.txt   text eol=lf
+*.svg   text eol=lf
+
+*.png   -text
+*.jpg   -text
+*.jpeg  -text
+*.gif   -text
+*.webp  -text
+*.gguf  -text
+*.safetensors -text
+*.zip   -text
+*.exe   -text
+*.dll   -text
+*.pdf   -text

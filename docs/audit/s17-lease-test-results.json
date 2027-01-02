@@ -1,0 +1,158 @@
+{
+  "stream_status": 200,
+  "chunks": 8049,
+  "duration_s": -1798714376.0,
+  "samples": [
+    {
+      "at_s": -1798714433.4,
+      "running": true,
+      "idle_remaining": 297.3,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714429.6,
+      "running": true,
+      "idle_remaining": 294.2,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714425.7,
+      "running": true,
+      "idle_remaining": 291.0,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714421.9,
+      "running": true,
+      "idle_remaining": 284.7,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714418.0,
+      "running": true,
+      "idle_remaining": 281.5,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714414.1,
+      "running": true,
+      "idle_remaining": 278.4,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714410.4,
+      "running": true,
+      "idle_remaining": 275.2,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714406.7,
+      "running": true,
+      "idle_remaining": 272.1,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714403.0,
+      "running": true,
+      "idle_remaining": 265.8,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714399.2,
+      "running": true,
+      "idle_remaining": 262.6,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714395.4,
+      "running": true,
+      "idle_remaining": 259.5,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714391.5,
+      "running": true,
+      "idle_remaining": 256.3,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714387.7,
+      "running": true,
+      "idle_remaining": 253.2,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714384.0,
+      "running": true,
+      "idle_remaining": 246.9,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714380.2,
+      "running": true,
+      "idle_remaining": 243.7,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    },
+    {
+      "at_s": -1798714376.4,
+      "running": true,
+      "idle_remaining": 240.6,
+      "leases": {
+        "active_count": 5,
+        "blocking": 2
+      }
+    }
+  ],
+  "unload_events_during_stream": [],
+  "crossed_idle_deadline": false,
+  "lease_protection_pass": true,
+  "idle_unload_after": {
+    "unloaded": true,
+    "waited_s": 250.0
+  }
+}

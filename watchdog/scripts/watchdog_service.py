@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import itertools
 import json
 import os
 import socket
@@ -33,6 +34,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 CONFIG_PATH = SKILL_DIR / "config.json"
@@ -102,9 +104,32 @@ HUGE_REDUCE_PROMPT = (
     "去掉重复，保留全部关键事实、结论、命名、路径、数字与待办，不要编造，直接输出。"
 )
 
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+# `ctypes.WinDLL` **只在 os.name == "nt" 时**才被 CPython 定义
+# （CPython Lib/ctypes/__init__.py:409-411）。模块级直接 `ctypes.WinDLL("kernel32")`
+# 会让**任何** POSIX 上的 import 立刻 `AttributeError: module 'ctypes' has no
+# attribute 'WinDLL'` —— 这既挡住了 POSIX CI 腿的单元测试，也让两个 strata
+# selftest 在 POSIX 上根本跑不起来（只能被判成「平台限制」而跳过）。
+#
+# 处置：kernel32 在 POSIX 上置为 None，涉及进程句柄的函数（proc_alive /
+# cpu_seconds / kill_tree 的兜底分支）在非 Windows 上**明确返回不可用**，
+# 而不是抛 AttributeError。Windows 行为一字不变（仍是模块级真加载）。
+IS_WINDOWS = os.name == "nt"
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if IS_WINDOWS else None
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 PROCESS_TERMINATE = 0x0001
+
+# 进程级唯一序号（临时文件名用）。为什么不用 `threading.get_ident()`：
+# CPython 会回收并重新分配已退出线程的 ident —— 实测连续创建 8 个线程只有
+# 2 个不同 ident，两个存活线程因此共用同一个临时文件名 → 互相截断。
+# 计数器必须是**进程级**的：每线程各一个的话两个线程都从 1 开始，仍会撞名。
+_TMP_SEQ_GUARD = threading.Lock()
+_TMP_SEQ = itertools.count(1)
+
+
+def _next_tmp_seq() -> int:
+    """返回进程级下一个临时名序号（单调递增，永不复用）。"""
+    with _TMP_SEQ_GUARD:
+        return next(_TMP_SEQ)
 
 # 守夜人由计划任务托管，**没有控制台**。这种情况下只要拉起一个控制台程序
 # （taskkill / 对面的管家脚本），Windows 就会给它新分配一个控制台窗口。
@@ -144,19 +169,68 @@ def load_json(path: Path, default):
         return default
 
 
+def _replace_with_retry(src: Path, dst: Path, attempts: int = 12, backoff_sec: float = 0.01) -> None:
+    """原子替换，Windows 独占冲突时有限次退避重试（不吞错）。
+
+    为什么这里有本地副本而不用 V2 的
+    `watchdog.infrastructure.persistence.replace_with_retry`：
+    本文件是 **V1 部署载荷**（部署时按「技能目录/scripts/*.py」散文件拷贝，
+    现场没有 `watchdog` 包可 import），跨包 import 会直接 ImportError。
+    所以这里放一份极小的同语义实现 —— V2 侧的唯一真源仍在
+    `watchdog/infrastructure/persistence.py`。
+
+    语义与 V2 共享原语一致：
+
+    - 只对 `PermissionError`（Windows WinError 5，目标文件正被另一个 replace
+      独占）退避重试，backoff 递增；
+    - 重试耗尽**原样抛出**（不吞错、不降级成静默丢失）。
+    """
+    last: PermissionError | None = None
+    for attempt in range(max(1, int(attempts))):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            last = exc
+            if attempt + 1 >= max(1, int(attempts)):
+                break
+            time.sleep(max(0.0, float(backoff_sec)) * (attempt + 1))
+    if last is not None:
+        raise last
+
+
 def dump_json(path: Path, data: dict) -> None:
+    """原子写 JSON（临时文件 → 原子替换）。
+
+    为什么这里不复用 V2 的 `watchdog.infrastructure.persistence.replace_with_retry`：
+    本文件是 **V1 部署载荷** —— 部署时按「技能目录/scripts/*.py」**散文件**拷贝，
+    现场没有 `watchdog` 包可 import（见 scripts/upgrade.ps1 的部署清单），
+    因此只能就地放一个极小的退避封装。
+
+    两处要点：
+
+    1. 临时文件名带 pid + 进程级唯一序号。原来是 `path.with_suffix(".tmp")`（固定名），
+       而 `runtime/request.json` **由两个进程写**（守夜人 watchdog_service.py 与
+       对面管家 strata_lifecycle.py）—— 两进程共用同一个 `request.tmp` 会互相
+       截断，写出半截 JSON。
+    2. Windows 上目标文件正被另一个 replace 独占时，落败方会抛
+       `PermissionError: [WinError 5]`。这是文件系统的既有行为，不是逻辑错误，
+       故做有限次退避重试；重试耗尽仍原样抛出（不吞错）。
+    """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_name("%s.tmp-%d-%d" % (path.stem, os.getpid(), _next_tmp_seq()))
         with tmp.open("w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
-        tmp.replace(path)
+        _replace_with_retry(tmp, path)
     except Exception as exc:
         note(f"写 {path.name} 失败：{exc}")
 
 
 def proc_alive(pid) -> bool:
     if not pid:
+        return False
+    if kernel32 is None:          # 非 Windows：无 kernel32 ⇒ 无句柄可查
         return False
     h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
     if not h:
@@ -168,6 +242,8 @@ def proc_alive(pid) -> bool:
 def cpu_seconds(pid):
     """进程累计 CPU 秒数（用户态+内核态）。增长 = 有活儿在干。"""
     if not pid:
+        return None
+    if kernel32 is None:          # 非 Windows：拿不到 FILETIME ⇒ 未知
         return None
     h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
     if not h:
@@ -204,6 +280,8 @@ def kill_tree(pid) -> str:
             return "taskkill-ok"
     except Exception as exc:  # noqa: BLE001
         note(f"taskkill 失败：{exc}")
+    if kernel32 is None:      # 非 Windows：无 kernel32 ⇒ 无 TerminateProcess
+        return "kill-failed"
     h = kernel32.OpenProcess(PROCESS_TERMINATE, False, int(pid))
     if h:
         ok = bool(kernel32.TerminateProcess(h, 0))
@@ -461,6 +539,64 @@ def merged_models(upstream: dict) -> dict:
     out["object"] = "list"
     out["data"] = data
     return out
+
+
+def codex_models_catalog() -> dict:
+    """给 Codex（桌面端 / CLI）的模型目录，Codex 原生 ModelInfo 结构。
+
+    Codex 的模型管理器只解析 {"models":[ModelInfo...]}；OpenAI 风格的
+    {"object":"list","data":[...]} 会让它报 failed to decode models response。
+    这里只列每个 STRATA 模型的主 id（不列别名，避免选择器里一堆重复项），
+    请求仍由代理 pick_model 把 id/别名映射到同一个模型。
+    """
+    table = model_table()
+    default_key = str((current_cfg().get("models") or {}).get("default") or "")
+    ordered = sorted(table.items(), key=lambda kv: (kv[0] != default_key,))
+    out = []
+    for idx, (key, item) in enumerate(ordered, start=1):
+        ctx = int(item.get("ctx_size") or 131072)
+        names = model_names(key, item)
+        pretty = next((str(n) for n in names
+                       if str(n) != key and any(ch.isalpha() for ch in str(n))), key)
+        out.append({
+            "slug": key,
+            "display_name": f"{pretty} (STRATA)",
+            "description": "STRATA 本地模型（Qwen4，通过本机 OpenAI Responses 兼容代理）",
+            "default_reasoning_level": "low",
+            "supported_reasoning_levels": [
+                {"effort": "low", "description": "快速响应"},
+                {"effort": "medium", "description": "平衡速度与深度"},
+                {"effort": "high", "description": "更深入的推理"},
+            ],
+            "shell_type": "unified_exec",
+            "visibility": "list",
+            "supported_in_api": True,
+            "priority": idx,
+            "support_verbosity": False,
+            "default_verbosity": None,
+            "availability_nux": None,
+            "upgrade": None,
+            "apply_patch_tool_type": None,
+            "default_reasoning_summary": "none",
+            "web_search_tool_type": "text",
+            "truncation_policy": {"mode": "tokens", "limit": 10000},
+            "supports_image_detail_original": False,
+            "context_window": ctx,
+            "max_context_window": ctx,
+            "experimental_supported_tools": [],
+            "input_modalities": ["text"],
+            "supports_search_tool": False,
+            "use_responses_lite": False,
+            # Codex 要求每个目录项带基础系统提示（新字段 model_messages.instructions_template
+            # 或旧字段 base_instructions 二选一；只给旧字段也会被它提升到新字段）。
+            "base_instructions": (
+                "You are Codex, a coding agent running locally on the user's machine. "
+                "Work with the user in their workspace. Use the tools provided to inspect "
+                "files, edit code, and run commands when needed. Answer in the user's "
+                "language. Be concise and accurate; never claim an action you did not perform."
+            ),
+        })
+    return {"models": out}
 
 
 def ready_ok(port: int, timeout: float = 2.0) -> bool:
@@ -1108,8 +1244,24 @@ def _digest_save() -> None:
                            reverse=True)
             pre = dict(items[:_DIGEST_MAX])
             _DIGEST["prefixes"] = pre
-        DIGEST_PATH.write_text(json.dumps({"prefixes": pre}, ensure_ascii=False),
-                               encoding="utf-8")
+        # 摘要缓存也是**共享状态文件**：另一个进程（对面的 llama/strata 管家）
+        # 可能正在读它。直接 write_text 会让读者看到半截 JSON ⇒ 缓存整体作废。
+        # 这里走与 dump_json 同一套「临时文件 + 原子替换 + 独占冲突退避重试」。
+        tmp = DIGEST_PATH.with_name("%s.tmp-%d-%d" % (DIGEST_PATH.stem,
+                                                       os.getpid(),
+                                                       _next_tmp_seq()))
+        try:
+            with tmp.open("w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"prefixes": pre}, ensure_ascii=False))
+                fh.flush()
+                os.fsync(fh.fileno())
+            _replace_with_retry(tmp, DIGEST_PATH)
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
     except Exception:  # noqa: BLE001
         pass
 
@@ -1648,6 +1800,63 @@ def _apply_guardrails(body, path: str):
         return body
 
 
+def _trim_codex_app_tools(body, path: str):
+    """STRATA 专用：裁剪 Codex 桌面端塞给本地模型的云端 Apps 工具 schema。
+
+    Codex 会把账号里所有 Apps 连接器（GitHub / Google Drive / Gmail / 日历等）
+    的完整工具定义都放进每个 `/v1/responses` 请求。实测 17 个连接器约占 428KB
+    文本、折合约 11 万 token，单是工具定义就能把本地 Qwen4 的 131072 窗口撑爆，
+    而正文只有 ~9KB。云端模型不受本代理影响，所以这里只裁剪经过本代理的本地请求。
+    保留 shell / 文件 / 浏览器 / 子代理等本地工具；任何异常原样放行。
+    """
+    try:
+        proxy_cfg = (current_cfg().get("proxy", {}) or {})
+        trim_cfg = proxy_cfg.get("codex_trim_app_tools", {}) or {}
+        if isinstance(trim_cfg, dict) and trim_cfg.get("enabled", True) is False:
+            return body, None
+        if path.split("?", 1)[0].rstrip("/").endswith("/responses") is False:
+            return body, None
+        prefixes = trim_cfg.get("prefixes") if isinstance(trim_cfg, dict) else None
+        if not prefixes:
+            prefixes = ["mcp__codex_apps__"]
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            return body, None
+        tools = payload.get("tools")
+        if not isinstance(tools, list) or not tools:
+            return body, None
+        kept = []
+        dropped = []
+        for tool in tools:
+            name = tool.get("name") if isinstance(tool, dict) else None
+            if isinstance(name, str) and any(name.startswith(p) for p in prefixes):
+                dropped.append((name, len(json.dumps(tool, ensure_ascii=False).encode("utf-8"))))
+            else:
+                kept.append(tool)
+        if not dropped:
+            return body, None
+        payload["tools"] = kept
+        # 如果 tool_choice 被强制指定到被裁掉的工具，退回自动选择，避免上游 400。
+        choice = payload.get("tool_choice")
+        if isinstance(choice, dict):
+            cname = choice.get("name")
+            if isinstance(cname, str) and any(cname.startswith(p) for p in prefixes):
+                payload["tool_choice"] = "auto"
+        new_body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        info = {
+            "dropped": len(dropped),
+            "tools_before": len(tools),
+            "tools_after": len(kept),
+            "bytes_before": len(body),
+            "bytes_after": len(new_body),
+            "dropped_bytes": sum(b for _, b in dropped),
+        }
+        return new_body, info
+    except Exception as exc:  # noqa: BLE001
+        note("[codex] 工具裁剪异常，原样放行：%s %s" % (type(exc).__name__, exc))
+        return body, None
+
+
 def _apply_external_state(body, path: str, state_dir):
     """外置任务契约/进度状态/循环硬中断——llama / strata 共用。
 
@@ -1731,6 +1940,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
         path = self.path
         self._compact_info = None                 # keep-alive 会复用同一个 handler，别让上一轮的标记串台
         self._external_info = None
+        self._codex_trim_info = None
         proxy = CFG.get("proxy", {})
         hot = [p for p in proxy.get("hotload_on_paths", [])]
 
@@ -1740,7 +1950,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
         if (method in ("GET", "HEAD")
                 and path.split("?")[0].rstrip("/").endswith("/v1/models")
                 and proxy.get("wake_on_models_probe")):
-            self._send(200, json.dumps(merged_models({"data": []})).encode())
+            if parse_qs(urlsplit(path).query).get("client_version"):
+                # Codex 模型目录探针：必须回它自己的 {"models":[ModelInfo...]} 结构。
+                payload = codex_models_catalog()
+            else:
+                payload = merged_models({"data": []})
+            self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             LAST_RELAY["at"] = time.time()
             return
 
@@ -1751,6 +1966,14 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 self._send(504, json.dumps({"error": "local model failed to load in time"}).encode())
                 return
             LAST_RELAY["at"] = time.time()
+            # Codex 桌面请求会携带巨量云端 Apps 工具 schema，先裁掉再进护栏/压缩/引擎。
+            body, trim_info = _trim_codex_app_tools(body, path)
+            if trim_info:
+                self._codex_trim_info = trim_info
+                note("[codex] 裁剪云端 apps 工具：%d/%d 个，%d → %d 字节（省 %d 字节）"
+                     % (trim_info["dropped"], trim_info["tools_before"],
+                        trim_info["bytes_before"], trim_info["bytes_after"],
+                        trim_info["dropped_bytes"]))
             # 共享护栏 + 外置任务契约：都要早于压缩。压缩 head 保留前两条 system，
             # 所以外置状态注入的位置 0 system 前缀不会被压掉；护栏签名也要在剪历史前配。
             body = _apply_guardrails(body, path)
@@ -1814,6 +2037,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 ext_info.get("injected", False), ext_info.get("loop_break", False),
                 (" sim=%s" % ext_info.get("similarity")) if ext_info.get("loop_break") else ""))
             self._external_info = None
+        trim_info = getattr(self, "_codex_trim_info", None)
+        if trim_info:
+            self.send_header("X-Codex-Tools-Trimmed", "%d/%d bytes=%d->%d" % (
+                trim_info["dropped"], trim_info["tools_before"],
+                trim_info["bytes_before"], trim_info["bytes_after"]))
+            self._codex_trim_info = None
         for key, val in resp.headers.items():
             if key.lower() in HOP_HEADERS:
                 continue
@@ -2107,5 +2336,23 @@ if not globals().get("_MULTIPEER_PATCHED"):
                 note("[互斥] 关 %s 失败：%s: %s" % (name, type(exc).__name__, exc))
 # === 三方互斥补丁结束 ==========================================================
 
+# === V2 入口转发（A3-migration-map）==========================================
+# 计划任务仍然运行本脚本；__main__ 段优先转发到 V2 包树的应用入口
+# （watchdog.app.application.main），V2 装配失败（包树未安装/端口冲突/配置
+# 损坏被拒）时打印原因并原样回落到上面的 V1 main()，保证过渡期行为可控。
+# 用 DSH_WATCHDOG_V2=0 可显式强制走 V1（回滚开关）。
 if __name__ == "__main__":
+    if os.environ.get("DSH_WATCHDOG_V2", "1") != "0":
+        try:
+            sys.path.insert(0, str(SKILL_DIR))
+            from watchdog.app.application import main as _v2_main
+            sys.exit(_v2_main())
+        except SystemExit:
+            raise
+        except BaseException as exc:  # noqa: BLE001 — 转发失败必须回落，不能让守夜人空转
+            try:
+                note(f"[V2] 入口转发失败，回落 V1：{type(exc).__name__}: {exc}")
+            except Exception:
+                print(f"[V2] 入口转发失败，回落 V1：{type(exc).__name__}: {exc}",
+                      file=sys.stderr)
     sys.exit(main())

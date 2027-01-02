@@ -1,0 +1,126 @@
+{
+  "ts": "2027-01-02 14:16:53",
+  "session": "s1744-141354",
+  "passed": 6,
+  "total": 6,
+  "results": [
+    {
+      "name": "C0-setup-trigger3100+restart",
+      "ok": true,
+      "detail": {
+        "config_changed": true,
+        "watchdog_restarted": true
+      }
+    },
+    {
+      "name": "C1-start-healthy",
+      "ok": true,
+      "detail": {
+        "start_s": 148.1,
+        "server_pid": 10284
+      }
+    },
+    {
+      "name": "C2-plant-facts",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "dur": 0.95,
+        "usage": {
+          "prompt_tokens": 48,
+          "completion_tokens": 3,
+          "total_tokens": 51
+        },
+        "session": "s1744-141354"
+      }
+    },
+    {
+      "name": "C3-compaction-triggered",
+      "ok": true,
+      "detail": {
+        "compacted_at_turn": 4,
+        "header": "blocks+block dropped=3 3979->2363 tokens in 4.67s",
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "prompt_tokens": 1650,
+            "x_compacted": null,
+            "dur": 0.91
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "prompt_tokens": 3252,
+            "x_compacted": null,
+            "dur": 0.87
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "prompt_tokens": 4854,
+            "x_compacted": null,
+            "dur": 0.87
+          },
+          {
+            "turn": 4,
+            "status": 200,
+            "prompt_tokens": 3804,
+            "x_compacted": "blocks+block dropped=3 3979->2363 tokens in 4.67s",
+            "dur": 6.12
+          }
+        ]
+      }
+    },
+    {
+      "name": "C4-artifacts-on-disk",
+      "ok": true,
+      "detail": {
+        "file_count": 51,
+        "by_prefix": {
+          "manifests": 15,
+          "archive": 22,
+          "wal": 7,
+          "cache": 2
+        },
+        "summary_hit_count": 3,
+        "summary_hits": [
+          {
+            "rel": "blocks\\s1744-141354-259d9b9539f24d7fb7c00dfc.json",
+            "size": 1944,
+            "marks": [
+              "昆仑",
+              "42"
+            ],
+            "snippet": "[{\"bid\": 1, \"n\": 3, \"text\": \"【任务目标】项目代号：昆仑-9，主轴直径 42 毫米。用户要求 agent 记住这两条信息并只回复\\\"收到\\\"；后续各轮反复填充齿轮箱技术段落并要求 agent 只回复\\\"继续\\\"。"
+          },
+          {
+            "rel": "cache\\summaries-default.jsonl",
+            "size": 1624,
+            "marks": [
+              "昆仑",
+              "42"
+            ],
+            "snippet": "5a81b014fdd024476\", \"text\": \"【任务目标】项目代号：昆仑-9，主轴直径 42 毫米。用户要求 agent 记住这两条信息并只回复\\\"收到\\\"；后续各轮反复填充齿轮箱技术段落并要求 agent 只回复\\\"继续\\\"。"
+          }
+        ],
+        "wal_revisions": []
+      }
+    },
+    {
+      "name": "C5-post-compact-recall",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "answer_head": "昆仑-9，42 毫米。",
+        "x_recall": null,
+        "usage": {
+          "prompt_tokens": 3827,
+          "completion_tokens": 10,
+          "total_tokens": 3837
+        },
+        "prompt_tokens_before_max": 4854
+      }
+    }
+  ]
+}

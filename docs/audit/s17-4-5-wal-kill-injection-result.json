@@ -1,0 +1,270 @@
+{
+ "results": [
+  {
+   "point": "P1",
+   "ok": true,
+   "checks": [
+    [
+     "manifest_pointer_ok",
+     true
+    ],
+    [
+     "rolled_back_to_source",
+     true
+    ],
+    [
+     "original_text_recoverable",
+     true
+    ],
+    [
+     "post_recovery_compact_ok",
+     true
+    ]
+   ],
+   "detail": {
+    "recover": {
+     "scanned": 1,
+     "committed": 0,
+     "rolled_back": 1
+    },
+    "revision_after": 0,
+    "source_rev": 0,
+    "mode": "rollback",
+    "archives": {
+     "wal_registered": 0,
+     "readable_with_text": 0,
+     "protected_or_missing": 0,
+     "protected_list": 0
+    },
+    "post_recovery_compact": {
+     "committed": true,
+     "revision": 1,
+     "method": "summarize"
+    }
+   },
+   "killed_at": "P1: died after tx PREPARING"
+  },
+  {
+   "point": "P2",
+   "ok": true,
+   "checks": [
+    [
+     "manifest_pointer_ok",
+     true
+    ],
+    [
+     "rolled_back_to_source",
+     true
+    ],
+    [
+     "original_text_recoverable",
+     true
+    ],
+    [
+     "post_recovery_compact_ok",
+     true
+    ]
+   ],
+   "detail": {
+    "recover": {
+     "scanned": 1,
+     "committed": 0,
+     "rolled_back": 1
+    },
+    "revision_after": 0,
+    "source_rev": 0,
+    "mode": "rollback",
+    "archives": {
+     "wal_registered": 1,
+     "readable_with_text": 0,
+     "protected_or_missing": 1,
+     "protected_list": 1
+    },
+    "post_recovery_compact": {
+     "committed": true,
+     "revision": 1,
+     "method": "cache"
+    }
+   },
+   "killed_at": "P2: died after archive_planned, before object write"
+  },
+  {
+   "point": "P3",
+   "ok": true,
+   "checks": [
+    [
+     "manifest_pointer_ok",
+     true
+    ],
+    [
+     "rolled_back_to_source",
+     true
+    ],
+    [
+     "original_text_recoverable",
+     true
+    ],
+    [
+     "post_recovery_compact_ok",
+     true
+    ]
+   ],
+   "detail": {
+    "recover": {
+     "scanned": 1,
+     "committed": 0,
+     "rolled_back": 1
+    },
+    "revision_after": 0,
+    "source_rev": 0,
+    "mode": "rollback",
+    "archives": {
+     "wal_registered": 1,
+     "readable_with_text": 1,
+     "protected_or_missing": 0,
+     "protected_list": 1
+    },
+    "post_recovery_compact": {
+     "committed": true,
+     "revision": 1,
+     "method": "cache"
+    }
+   },
+   "killed_at": "P3: died during checksum re-verify (object already written)"
+  },
+  {
+   "point": "P4",
+   "ok": true,
+   "checks": [
+    [
+     "manifest_pointer_ok",
+     true
+    ],
+    [
+     "rolled_back_to_source",
+     true
+    ],
+    [
+     "original_text_recoverable",
+     true
+    ],
+    [
+     "post_recovery_compact_ok",
+     true
+    ]
+   ],
+   "detail": {
+    "recover": {
+     "scanned": 1,
+     "committed": 0,
+     "rolled_back": 1
+    },
+    "revision_after": 0,
+    "source_rev": 0,
+    "mode": "rollback",
+    "archives": {
+     "wal_registered": 1,
+     "readable_with_text": 1,
+     "protected_or_missing": 0,
+     "protected_list": 1
+    },
+    "post_recovery_compact": {
+     "committed": true,
+     "revision": 1,
+     "method": "cache"
+    }
+   },
+   "killed_at": "P4: died after ARCHIVED record, during summary stage"
+  },
+  {
+   "point": "P5a",
+   "ok": true,
+   "checks": [
+    [
+     "manifest_pointer_ok",
+     true
+    ],
+    [
+     "rolled_back_to_source",
+     true
+    ],
+    [
+     "original_text_recoverable",
+     true
+    ],
+    [
+     "post_recovery_compact_ok",
+     true
+    ]
+   ],
+   "detail": {
+    "recover": {
+     "scanned": 1,
+     "committed": 0,
+     "rolled_back": 1
+    },
+    "revision_after": 0,
+    "source_rev": 0,
+    "mode": "rollback",
+    "archives": {
+     "wal_registered": 1,
+     "readable_with_text": 1,
+     "protected_or_missing": 0,
+     "protected_list": 1
+    },
+    "post_recovery_compact": {
+     "committed": true,
+     "revision": 1,
+     "method": "cache"
+    }
+   },
+   "killed_at": "P5a: died after SUMMARY_READY, before manifest commit"
+  },
+  {
+   "point": "P5b",
+   "ok": true,
+   "checks": [
+    [
+     "manifest_pointer_ok",
+     true
+    ],
+    [
+     "committed_manifest_complete",
+     true
+    ],
+    [
+     "original_text_recoverable",
+     true
+    ],
+    [
+     "post_recovery_compact_ok",
+     true
+    ]
+   ],
+   "detail": {
+    "recover": {
+     "scanned": 1,
+     "committed": 1,
+     "rolled_back": 0
+    },
+    "revision_after": 1,
+    "source_rev": 0,
+    "mode": "deterministic_commit",
+    "archives": {
+     "wal_registered": 1,
+     "readable_with_text": 1,
+     "protected_or_missing": 0,
+     "protected_list": 0
+    },
+    "post_recovery_compact": {
+     "committed": true,
+     "revision": 2,
+     "method": "cache"
+    }
+   },
+   "killed_at": "P5b: died after pointer switch, before COMMITTED record"
+  }
+ ],
+ "root": "C:\\Users\\Administrator\\.workbuddy\\skills\\strata-local-autopilot\\runtime\\context",
+ "ts": "20270102-114114"
+}

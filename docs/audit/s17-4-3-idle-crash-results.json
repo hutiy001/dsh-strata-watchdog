@@ -1,0 +1,106 @@
+{
+  "ts": "2027-01-02 13:49:35",
+  "passed": 11,
+  "total": 11,
+  "results": [
+    {
+      "name": "A0-setup-idle40+restart",
+      "ok": true,
+      "detail": {
+        "config_changed": true,
+        "watchdog_restarted": true
+      }
+    },
+    {
+      "name": "A1-start-healthy",
+      "ok": true,
+      "detail": {
+        "start_s": 36.0
+      }
+    },
+    {
+      "name": "A2-stream-first-chunk",
+      "ok": true,
+      "detail": {
+        "ttft_in_thread": true
+      }
+    },
+    {
+      "name": "A3-no-unload-during-idle-expiry",
+      "ok": true,
+      "detail": {
+        "samples": 10,
+        "all_running": true,
+        "stream_dur_s": 29.2,
+        "chunks": 3867,
+        "finish": "stop",
+        "error": null,
+        "lease_hold_seen": false
+      }
+    },
+    {
+      "name": "A4-unload-after-eos",
+      "ok": true,
+      "detail": {
+        "unload_s": 52.0,
+        "vram": 324
+      }
+    },
+    {
+      "name": "A5-restore-config+restart",
+      "ok": true,
+      "detail": {
+        "watchdog_restarted": true
+      }
+    },
+    {
+      "name": "B1-start-healthy",
+      "ok": true,
+      "detail": {
+        "start_s": 36.0,
+        "server_pid": 3260
+      }
+    },
+    {
+      "name": "B2-stream-first-chunk",
+      "ok": true,
+      "detail": {
+        "ttft_in_thread": true
+      }
+    },
+    {
+      "name": "B3-watchdog-crash-strata-survives",
+      "ok": true,
+      "detail": {
+        "killed_watchdog": [
+          22036
+        ],
+        "leftover": [
+          "python.exe:3260",
+          "strata-vision.exe:9756",
+          "strata.exe:17000"
+        ],
+        "port_11500": false,
+        "port_11501": true,
+        "vram": 9056
+      }
+    },
+    {
+      "name": "B4-watchdog-restart",
+      "ok": true,
+      "detail": {
+        "restarted": true
+      }
+    },
+    {
+      "name": "B5-recovered-healthy-adopted",
+      "ok": true,
+      "detail": {
+        "start_s": 0.0,
+        "server_pid_before": 3260,
+        "server_pid_after": 3260,
+        "adopted": true
+      }
+    }
+  ]
+}
