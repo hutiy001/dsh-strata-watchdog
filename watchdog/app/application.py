@@ -60,6 +60,8 @@ class Application:
         self._admin_api: Any = None
         self._lifecycle: Any = None
         self._status: Any = None
+        self._runner: Any = None
+        self._executor: Any = None
 
     # ------------------------------------------------------------ 装配
 
@@ -103,6 +105,24 @@ class Application:
         )
         self._boot.components["lifecycle"] = self._lifecycle
 
+        # -- 代理门（首请求触发加载，V1 代理线程 ensure_loaded 语义）------------
+        # request_hook 链：引擎加载门 → 上下文压缩钩子。门在 self._runner 装配后
+        # 才生效（闭包动态读），数据面单独运行（如验收仿真）不受影响。
+        _base_hook = ctx.hook.handle
+
+        def _gated_request_hook(body: bytes, request_ctx: Any) -> Optional[bytes]:
+            if self._runner is not None:
+                from watchdog.lifecycle.runner import EngineRunnerError
+
+                try:
+                    self._runner.proxy_gate(getattr(request_ctx, "target", "") or "", body)
+                except EngineRunnerError as exc:
+                    # 加载失败：按 hook 失败走数据面错误路径，错误码透传进装配日志
+                    self._boot.note_warning(
+                        "proxy_gate failed: %s: %s" % (exc.code, exc.message))
+                    raise
+            return _base_hook(body, request_ctx)
+
         # -- 数据面 ---------------------------------------------------
         from watchdog.proxy.data_plane import DataPlaneConfig, DataPlaneServer
 
@@ -113,7 +133,7 @@ class Application:
             upstream_host=up_host,
             upstream_port=up_port,
             runtime_dir=str(runtime),
-            request_hook=ctx.hook.handle,
+            request_hook=_gated_request_hook,
             response_header_hook=ctx.hook.response_headers,
         )
         self._data_plane = DataPlaneServer(dp_cfg)
@@ -162,6 +182,58 @@ class Application:
         self._admin_api = AdminApiServer(admin)
         self._boot.components["admin_api"] = self._admin_api
         return self._boot
+
+    # ------------------------------------------------------------ 引擎执行器
+
+    def setup_engine_runner(self) -> Any:
+        """装配 EngineRunner + CommandExecutor（仅 main() 真实进程路径调用）。
+
+        服务环/命令执行器线程由 main() 启动；测试与仿真验收直接用 app.start()
+        时不装配 runner，数据面代理门自动失效（闭包动态判 self._runner）。
+        """
+        if self._boot is None:
+            self.assemble()
+        from watchdog.control.executor import CommandExecutor
+        from watchdog.lifecycle.runner import EngineRunner
+
+        cfg = self._boot.config.to_dict() if self._boot.config else {}
+        lc = (cfg.get("lifecycle") or {}) if isinstance(cfg, dict) else {}
+        if lc.get("engine_runner_enabled", True) is False:
+            self._boot.note_warning("engine_runner_enabled=false，不装配引擎执行器")
+            return None
+
+        server = cfg.get("server") if isinstance(cfg, dict) else None
+        up_host = str((server or {}).get("host") or "127.0.0.1")
+        _sp = (server or {}).get("port")
+        up_port = int(_sp) if _sp is not None else 11501
+        # 不传静态 config → runner 按 mtime 热重载 config.json（V1 :397 口径）
+        self._runner = EngineRunner(
+            self._config_path,
+            skill_dir=self._skill_dir_override,
+            lifecycle=self._lifecycle,
+            server_probe=lambda: _tcp_probe(up_host, up_port),
+            model_status_probe=self._status.probe,
+            note=self._boot.note_warning,
+            instance_id=self._instance_id,
+        )
+
+        self._boot.components["runner"] = self._runner
+        admin_cfg = self._admin_api.admin_config
+        if admin_cfg is not None and getattr(admin_cfg, "dispatcher", None) is not None:
+            self._executor = CommandExecutor(admin_cfg.dispatcher, self._runner,
+                                             note=self._boot.note_warning)
+            self._boot.components["executor"] = self._executor
+        return self._runner
+
+    def run_service_loop(self, stop_event: Any) -> None:
+        """服务环线程体（runner 已装配时）。"""
+        if self._runner is not None:
+            self._runner.run_service_loop(stop_event)
+
+    def run_executor(self, stop_event: Any) -> None:
+        """命令执行器线程体（executor 已装配时）。"""
+        if self._executor is not None:
+            self._executor.run(stop_event)
 
     # ------------------------------------------------------------ 运行
 
@@ -224,6 +296,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("watchdog application assemble failed: %s" % exc, flush=True)
         return 1
     app.start()
+    # 引擎执行器装配 + 命令队列崩溃恢复（遗留 RUNNING → UNKNOWN，§5.3）
+    runner = app.setup_engine_runner()
+    if runner is not None and app._executor is not None:
+        recovered = app._executor.dispatcher.recover()
+        if recovered:
+            app._boot.note_warning(
+                "dispatcher recover: %d -> UNKNOWN_NEEDS_RECONCILIATION" % len(recovered))
     print("watchdog application running: %s" % json.dumps(app.snapshot(),
                                                           ensure_ascii=False),
           flush=True)
@@ -237,6 +316,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         except (ValueError, OSError):
             pass
     try:
+        threads = []
+        if runner is not None:
+            threads.append(threading.Thread(target=app.run_service_loop, args=(stop_event,),
+                                            name="service-loop", daemon=True))
+        if app._executor is not None:
+            threads.append(threading.Thread(target=app.run_executor, args=(stop_event,),
+                                            name="command-executor", daemon=True))
+        for t in threads:
+            t.start()
         stop_event.wait()
     except KeyboardInterrupt:
         pass

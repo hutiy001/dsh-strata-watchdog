@@ -172,12 +172,11 @@ foreach ($g in $groups) {
 # ── ADR-013：V2 包树分组（按相对路径递归对账） ───────────────────────────
 # 部署位整棵包树都不在位时，先把**原因**说清楚（否则 49 条 MISSING_DEPLOY 看着像
 # 几十个独立问题，实际是「这台机器上根本没装包树」）：
-#   · V1→V2.1 升级路径（upgrade.ps1）目前只部署 scripts/ 与 _local_guardrails/，
-#     不含包树 —— 见 ADR-013「取舍与副作用」登记的待办；
-#   · 还没跑过新版安装器。
+#   · 还没跑过新版安装器，或升级脚本用的是包树部署之前的旧版本；
+#   · 部署位被手工清理过，只剩 scripts/ 与 _local_guardrails/。
 $depPkgTreeMissing = -not (Test-Path -LiteralPath $depPackage -PathType Container)
 if ($depPkgTreeMissing) {
-    Write-Info "[提示] 部署位没有 V2 包树目录：$depPackage（未安装包树，或 V1→V2.1 升级路径尚未部署包树 —— 见 ADR-013 待办）"
+    Write-Info "[提示] 部署位没有 V2 包树目录：$depPackage（未安装包树；V1→V2.1 升级路径已支持部署包树，见 ADR-013 决策 6）"
 }
 
 $repoPkgFiles = @(Get-PackageFiles $repoPackage)

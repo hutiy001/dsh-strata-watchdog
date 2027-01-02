@@ -40,7 +40,7 @@ V2 包树（ADR-013 决策 1）
 
 搭完会做两道自检：
 1. **结构自检**：10 个子包齐备 + 包树里没有护栏副本 + 同级护栏在位；
-2. **可导入性自检**（ADR-013 决策 3）：把技能目录塞进 ``sys.path`` 后
+2. **可导入性自检**（ADR-013 决策 5）：把技能目录塞进 ``sys.path`` 后
    ``import watchdog.app.bootstrap``；``bootstrap.py`` 还没落地（并行开发中）
    → 报 SKIPPED_MISSING，**不算失败**；落地了但导入失败 → FAIL。
 
@@ -106,7 +106,7 @@ PACKAGE_EXCLUDE_DIRS = frozenset({
     "_local_guardrails",
 })
 
-# 可导入性自检的目标模块（ADR-013 决策 3）。
+# 可导入性自检的目标模块（ADR-013 决策 5）。
 IMPORT_CHECK_MODULE = "watchdog.app.bootstrap"
 
 # 会被复制进舞台的自检脚本（部署布局契约的消费者）
@@ -221,7 +221,7 @@ def _copy_package_tree(repo: Path, skill_dir: Path) -> dict:
 
 
 def check_package_layout(pkg: dict, guard_dir: Path) -> dict:
-    """包树结构自检（ADR-013 决策 3 的第 1 道：结构）。
+    """包树结构自检（ADR-013 决策 5 的第 1 道：结构）。
 
     查四件事：
     1. 10 个子包是否齐备（在**仓库侧**判定更准，所以用 ``missing_subpackages``）——
@@ -262,7 +262,7 @@ def check_package_layout(pkg: dict, guard_dir: Path) -> dict:
 
 
 def check_importable(skill_dir: Path) -> dict:
-    """可导入性自检（ADR-013 决策 3 的第 2 道）。
+    """可导入性自检（ADR-013 决策 5 的第 2 道）。
 
     把**技能目录**塞进 ``sys.path``，然后 ``import watchdog.app.bootstrap`` ——
     这正是部署位上 ``scripts/watchdog_service.py`` 的导入方式（sys.path 根是

@@ -43,7 +43,7 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
    - **不新增安装步骤**：仍然是一次复制，没有 pip、没有环境变量、没有注册表（ADR-012 不变）。
 
 2. **复制规则**：安装器与搭台工具都复制这 10 个子包下的**全部文件**（当前全是 `.py`，
-   2027-01-02 实测 49 个；将来子包里出现 `.json` 模板之类也不会漏），保持相对目录结构；
+   2027-01-02 实测 51 个，随子包增删而变；将来子包里出现 `.json` 模板之类也不会漏），保持相对目录结构；
    排除项（任何路径层级命中即排除）：`scripts/`（已单独复制到 `<SkillDir>/scripts/`，
    不能被包树覆盖或搬走）、`tests/`（只在仓库跑）、`logs/`、`runtime/`、`_STATE/`（运行期产物）、
    `__pycache__/`（字节码缓存）、`_local_guardrails/`（见决策 3）。
@@ -80,6 +80,14 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
      按**相对路径**逐文件 sha256 比对 `<SourceRoot>\<10 子包>\` ↔ `<SkillDir>\watchdog\<10 子包>\`，
      排除名单与安装器一致。部署位缺包树时按 `MISSING_DEPLOY` 逐条报出（门禁 FAIL）。
 
+6. **V1→V2.1 升级路径与安装路径部署同一棵包树。** `upgrade.ps1` 的步骤 4 在复制
+   `scripts/` 与 `_local_guardrails/` 之后，同样把这 10 个子包复制到 `<SkillDir>\watchdog\`，
+   排除名单与安装器逐字一致；步骤 7b 追加两道包树自检（`py_compile` +
+   `import watchdog.app.bootstrap` 可导入性），口径与安装器一致。
+   于是**升级位与全新安装位布局相同**，哈希对账闸（第三组 C）对两者一视同仁。
+   回滚（`rollback.ps1`）**不**删除部署位的包树副本：它是仓库代码的副本，V1 脚本不引用它，
+   留着不影响回滚后的 V1 运行（回滚只还原 scripts / 护栏 / 运行期数据）。
+
 ## 考虑过的替代方案
 
 - **包树落到 `<SkillDir>/scripts/watchdog/`**：否。`scripts/` 是脚本的公开位置，
@@ -96,15 +104,17 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
 
 ## 取舍与副作用
 
-- 部署位多一个目录（2027-01-02 实测 49 个 `.py`）；技能目录顶层布局不变，向后兼容。
+- 部署位多一个目录（2027-01-02 实测 51 个 `.py`，随子包增删而变）；
+  技能目录顶层布局不变，向后兼容。
 - 护栏仍是「技能目录同级」——安装器要同时写 `<SkillDir>/` 与 `<SkillDir>/../` 两处，
   这点与 V1 一致，没有新增运维负担。
 - 同名包遮蔽风险：命名空间包会被普通包盖掉。已用自检断言 `__path__` 挡住「装完才发现」，
   但**目标机器若装了 PyPI 的 `watchdog` 包，运行期仍可能遮蔽**——这是已知残留风险，
   重新评估条件见下。
-- `upgrade.ps1`（V1→V2.1 升级路径）目前只部署 `scripts/` 与 `_local_guardrails/`，
-  **不含包树**：V1→V2.1 的升级场景需要单独补一条「复制包树」步骤，否则升级路径上
-  V2 模块不可导入。该项不在本 ADR 范围内（属 upgrade.ps1 的改造），在此登记为待办。
+- `upgrade.ps1`（V1→V2.1 升级路径）**已**部署包树（2027-01-02 落地）：步骤 4 复制 10 个子包，
+  步骤 7b 追加 `py_compile` + 可导入性两道自检，升级位与全新安装位布局一致。
+  回滚（`rollback.ps1`）**不**删除部署位的包树副本：它是仓库代码的副本，V1 脚本不引用它，
+  留着不影响回滚后的 V1 运行（回滚只还原 scripts / 护栏 / 运行期数据）。
 
 ## 验证方法
 
@@ -118,6 +128,12 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
   按 ANSI 解码其中文注释会解析失败；这是仓库既有状态，与本 ADR 无关。
   实机与 CI 一律用带 BOM 的孪生脚本 `watchdog/install-watchdog-bom.ps1`，
   两者内容一致。）
+- `powershell -File watchdog/scripts/upgrade.ps1 -SkillDir <temp>/<skill> -SkipTask -SkipResidue -AllowDirty`：
+  升级位出现 `<SkillDir>/watchdog/<10 子包>/`（2027-01-02 实测 51 个 .py）；
+  步骤 7b 两道自检 PASS；步骤 7 对账 67 项 0 差异（项数 = 护栏 5 + scripts 11 + 包树 51）。
+  （仓库在并行开发中，包树文件数会变；断言看的是「子包数 10 + 对账 0 差异」，不是写死数字。）
+  失败路径实测：故意在包内文件里写语法错 → 步骤 7b py_compile FAIL → 升级退出码 1 →
+  自动回滚成功（回滚不删包树副本，V1 脚本不引用它）。
 - `powershell -File watchdog/scripts/verify-deploy-parity.ps1 -SkillDir <temp>/<skill> -SourceRoot <repo>/watchdog`：
   包树逐文件 sha256 与仓库一致（纳入包树对账后）。
 - 断言：`<SkillDir>/watchdog/` 内**没有** `_local_guardrails/`；
@@ -128,5 +144,6 @@ infrastructure / intelligence / lifecycle / proxy / resources 共 10 个子包�
 
 - 目标机器普遍安装 PyPI 的 `watchdog` 包，导致运行期遮蔽成为真实事故源时，
   重审「命名空间包 vs 普通包」这一条（可能要给包树加 `__init__.py` 或改包名）。
-- `upgrade.ps1` 补上包树部署后，若升级路径与安装路径的布局分叉，重审决策 1 的目录位置。
+- 升级路径与安装路径的包树口径若将来分叉（子包名单 / 排除名单只改了其中一处），
+  重审决策 1 的目录位置与「四处同口径」这条硬约束。
 - 若技能目录的公开布局（对外暴露给插件/用户的部分）发生变化，重审「包树收在子目录」这一条。

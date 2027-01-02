@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    STRATA 守夜人 V1 → V2.1 升级脚本（备份 → 隔离旧残迹 → 部署 → 配置迁移 → 计划任务 → 哈希对账验证 → 失败自动回滚）。
+    STRATA 守夜人 V1 → V2.1 升级脚本（备份 → 隔离旧残迹 → 部署（含 V2 包树）→ 配置迁移 → 计划任务 → 哈希对账验证 → 包树自检 → 失败自动回滚）。
 
 .DESCRIPTION
     实现《DSH STRATA Watchdog V2.1 最终架构基线》§19「V1 迁移、升级和回滚」与 §17.2「执行 V1 升级，失败时验证回滚」。
@@ -9,10 +9,11 @@
       1. 前置检查：git 工作区干净、源文件齐全、Python 可用、py_compile 全量语法自检
       2. 自动备份（先备份再动任何东西；-BackupLabel 可复用指定备份）
       3. 隔离旧部署残迹（.dsh 带毒位）：先复制进备份目录，再重命名为 disabled- 前缀，写 residue-isolated.txt
-      4. 部署新文件：scripts/*.py → <SkillDir>\scripts\；_local_guardrails/*.py → <SkillDir>\..\_local_guardrails\（同级硬布局契约）
+      4. 部署新文件：scripts/*.py → <SkillDir>\scripts\；_local_guardrails/*.py → <SkillDir>\..\_local_guardrails\（同级硬布局契约）；V2 python 包树 → <SkillDir>\watchdog\（ADR-013 决策 1）
       5. 配置迁移：已有 config.json 不覆盖（保留用户调参），只做读时兼容检查并报告；否则由 config.example.json 生成并替换 {{...}} 占位符
       6. 计划任务：注册/更新 StrataLocalWatchdog（登录触发 + pythonw + 既有设置）
       7. 验证：调用 verify-deploy-parity.ps1；不一致 ⇒ 升级失败 ⇒ 自动调用 rollback.ps1 回滚到升级前备份
+      7b. 包树自检：V2 包树 py_compile + import watchdog.app.bootstrap 可导入性自检；失败 ⇒ 同上自动回滚
       8. 全程写 upgrade-<timestamp>.log（每步 PASS/FAIL/SKIP + 实际执行的动作）
 
     退出码：
@@ -97,6 +98,18 @@ $GuardrailsDeploy = Join-Path $SkillParent '_local_guardrails'
 $BackupRoot = Join-Path $SkillParent '_v2_backup'
 $LogPath    = Join-Path $BackupRoot "upgrade-$Stamp.log"
 $LogLines   = New-Object System.Collections.Generic.List[string]
+# ── ADR-013 决策 1：V2 python 包树（子包名单 / 排除名单）────────────────────
+# 与 install-watchdog-bom.ps1 / stage_deploy_layout.py / verify-deploy-parity.ps1
+# **逐字一致**：四处（安装 / 升级 / 搭台 / 对账）同口径，哈希对账闸才对得上。
+# 护栏（_local_guardrails）必须在排除名单里：ADR-011 单一真源 —— 真源只有
+# <SkillDir>\..\_local_guardrails\ 那一份，包树里绝不能出现副本。
+$PackageSubpackages = @(
+  'adapters', 'app', 'compatibility', 'context', 'control',
+  'infrastructure', 'intelligence', 'lifecycle', 'proxy', 'resources'
+)
+$PackageExcludeDirs = @(
+  'scripts', 'tests', 'logs', 'runtime', '_STATE', '__pycache__', '_local_guardrails'
+)
 
 function Write-Info([string]$m) { Write-Host "[信息] $m"; $script:LogLines.Add("INFO  $m") }
 function Write-Ok([string]$m)    { Write-Host "[通过] $m"; $script:LogLines.Add("PASS  $m") }
@@ -155,6 +168,25 @@ function Invoke-Script {
     return [pscustomobject]@{ Output = $lines; ExitCode = $rc }
 }
 
+# 调用 Python（native stderr 在 $ErrorActionPreference='Stop' 下会变成终止性错误，
+# 必须降级为可容忍；退出码仍如实取回）。
+function Invoke-PythonSafe {
+    param([Parameter(Mandatory=$true)][string[]]$PyArgs)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & $script:pyPath @PyArgs 2>&1
+        $rc = $LASTEXITCODE
+    } catch {
+        $out = @($_.Exception.Message)
+        $rc = -1
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+    $lines = @()
+    foreach ($o in @($out)) { $lines += [string]$o }
+    return [pscustomobject]@{ Output = $lines; ExitCode = $rc }
+}
 # ── 步骤 1：前置检查 ────────────────────────────────────────────────────────
 Write-Host "==================== STRATA 守夜人 V2.1 升级 ===================="
 Write-Info "时间戳：$Stamp"
@@ -278,6 +310,12 @@ if ($gitRoot) {
             ($rel -like 'watchdog/scripts/*.py') -or
             ($rel -like 'watchdog/_local_guardrails/*.py') -or
             ($rel -eq 'watchdog/config.example.json')
+        # ADR-013：V2 包树也是部署载荷（子包里的改动同样会被复制到部署位）
+        if (-not $isPayload) {
+            foreach ($sub in $PackageSubpackages) {
+                if ($rel -like ("watchdog/{0}/*" -f $sub)) { $isPayload = $true; break }
+            }
+        }
         if ($isPayload) { $payloadDirty += $s }
     }
     if ($payloadDirty.Count -gt 0) {
@@ -411,7 +449,7 @@ if ($SkipResidue) {
 
 # ── 步骤 4：部署新文件 ──────────────────────────────────────────────────────
 if ($DryRun) {
-    Write-Skip "DryRun：跳过文件部署（scripts/*.py → <SkillDir>\scripts\，_local_guardrails/*.py → <SkillDir>\..\_local_guardrails\）"
+    Write-Skip "DryRun：跳过文件部署（scripts/*.py → <SkillDir>\scripts\，_local_guardrails/*.py → <SkillDir>\..\_local_guardrails\，V2 包树 → <SkillDir>\watchdog\）"
 } else {
     Write-Info "步骤 4：部署新文件"
     foreach ($d in @('scripts','runtime','logs','_STATE')) {
@@ -442,6 +480,51 @@ if ($DryRun) {
         $deployed += "_local_guardrails/$($f.Name) [$((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.Substring(0,16))]"
     }
     Write-Info "  部署 _local_guardrails：$($repoGuard.Count) 个文件 → $GuardrailsDeploy（同级硬布局契约）"
+    # ── ADR-013 决策 1：V2 python 包树 → <SkillDir>\watchdog\ ───────────────
+    # V2 的新代码用**绝对包名**互相 import（from watchdog.context.engine import ...），
+    # 所以部署位上必须有一棵可导入的 `watchdog` 包：包根是 <SkillDir>，
+    # <SkillDir>\watchdog\ 没有 __init__.py（命名空间包），各子包各有自己的 __init__.py。
+    # 护栏**不进包树**（ADR-011 单一真源：真源只有 <SkillDir>\..\_local_guardrails\ 那一份）。
+    # 子包名单 / 排除名单与 install-watchdog-bom.ps1 逐字一致（同口径 → 对账闸对得上）。
+    $packageDst = Join-Path $SkillDir 'watchdog'
+    $packageFiles = 0
+    $packagePy = 0
+    $packageMissing = @()
+    foreach ($pkg in $PackageSubpackages) {
+      $pkgSrc = Join-Path $SourceRoot $pkg
+      if (-not (Test-Path -LiteralPath $pkgSrc -PathType Container)) {
+        $packageMissing += $pkg
+        continue
+      }
+      # 相对路径相对**包根**算：control\admin_api.py 不能被压成 admin_api.py（扁平化）
+      $pkgSrcFull = (Resolve-Path -LiteralPath $pkgSrc).ProviderPath
+      foreach ($f in @(Get-ChildItem -LiteralPath $pkgSrcFull -Recurse -File -Force)) {
+        $inner = $f.FullName.Substring($pkgSrcFull.Length).TrimStart([char]'\', [char]'/')
+        $rel = $pkg + '\' + $inner
+        $parts = @($rel -split '[\\/]')
+        # 末段是文件名，不参与目录排除判定
+        $dirParts = @()
+        if ($parts.Count -gt 1) { $dirParts = @($parts[0..($parts.Count - 2)]) }
+        $excluded = $false
+        foreach ($d in $dirParts) {
+          if ($PackageExcludeDirs -contains $d) { $excluded = $true; break }
+        }
+        if ($excluded) { continue }
+        $dst = Join-Path $packageDst $rel
+        $dstDir = Split-Path -Parent $dst
+        if (-not (Test-Path -LiteralPath $dstDir -PathType Container)) {
+          [System.IO.Directory]::CreateDirectory($dstDir) | Out-Null
+        }
+        Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
+        $packageFiles = $packageFiles + 1
+        if ($f.Extension -eq '.py') { $packagePy = $packagePy + 1 }
+        $deployed += "watchdog/$($rel -replace '\\','/') [$((Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.Substring(0,16))]"
+      }
+    }
+    Write-Info "  部署 V2 包树：$packageFiles 个文件（其中 $packagePy 个 .py）→ $packageDst"
+    if ($packageMissing.Count -gt 0) {
+      Write-Warn "  仓库里缺少 V2 子包（并行开发中，未落地）：$($packageMissing -join ', ')"
+    }
     $deployed | ForEach-Object { Write-Info "  已部署 $_" }
     Write-Ok "步骤 4：新文件部署完成"
 }
@@ -625,6 +708,93 @@ if ($DryRun) {
     }
 }
 
+# ── 步骤 7b：V2 包树自检（语法 + 可导入性，与安装器同口径）────────────────
+# 安装器（install-watchdog-bom.ps1）在复制包树后立刻做这两道自检；升级路径必须
+# 同样做 —— 否则升级位上可能装着一份编译不过 / 导不进来的代码，升级却报「成功」。
+#   7b-1 语法自检：py_compile 全部包内 .py（cfile 写临时目录，不往部署位写 __pycache__）
+#   7b-2 可导入性自检：<SkillDir> 塞进 sys.path 后 import watchdog.app.bootstrap，
+#        并断言 watchdog.__path__ 里含我们那一段（挡住同名第三方包遮蔽）
+# 任一失败 ⇒ $parityOk = $false ⇒ 走既有自动回滚流程（升级失败）。
+if ($DryRun) {
+    Write-Skip "步骤 7b：DryRun 跳过 V2 包树自检"
+} elseif (-not $pyCmd) {
+    Write-Warn "步骤 7b：Python 不可用（$PythonExe），跳过 V2 包树自检"
+} else {
+    $packageDst = Join-Path $SkillDir 'watchdog'
+    $packagePyFiles = @()
+    if (Test-Path -LiteralPath $packageDst -PathType Container) {
+        $packagePyFiles = @(Get-ChildItem -LiteralPath $packageDst -Recurse -File -Filter '*.py' -Force | ForEach-Object { $_.FullName })
+    }
+    if ($packagePyFiles.Count -eq 0) {
+        Write-Fail "步骤 7b：部署位没有 V2 包树（$packageDst），V2 模块不可导入"
+        $parityOk = $false
+    } else {
+        # 7b-1 py_compile（cfile 指向临时目录，避免在部署位留下 __pycache__）
+        $pkgCompileCode = @'
+import os, sys, py_compile, tempfile
+files = sys.argv[1:]
+tmp = tempfile.mkdtemp(prefix="wd-pkgcompile-")
+bad = []
+for i, f in enumerate(files):
+    try:
+        py_compile.compile(f, cfile=os.path.join(tmp, "%04d.pyc" % i), doraise=True)
+    except Exception as e:
+        bad.append("%s :: %s" % (f, e))
+if bad:
+    print("PYCOMPILE_FAIL")
+    for b in bad:
+        print(b)
+    sys.exit(1)
+print("PYCOMPILE_OK %d" % len(files))
+'@
+        $tmpPy = Join-Path $env:TEMP ("wd_pkgcompile_{0}.py" -f $Stamp)
+        [System.IO.File]::WriteAllText($tmpPy, $pkgCompileCode, (New-Object System.Text.UTF8Encoding($false)))
+        $compileRes = Invoke-PythonSafe -PyArgs (@($tmpPy) + @($packagePyFiles))
+        Remove-Item -LiteralPath $tmpPy -Force -ErrorAction SilentlyContinue
+        $compileRes.Output | ForEach-Object { Write-Info "  py_compile: $_" }
+        if ($compileRes.ExitCode -ne 0) {
+            Write-Fail "步骤 7b：V2 包树 py_compile 语法自检失败（$($packagePyFiles.Count) 个文件）"
+            $parityOk = $false
+        } else {
+            Write-Ok "步骤 7b：V2 包树 py_compile 语法自检通过（$($packagePyFiles.Count) 个文件）"
+        }
+
+        # 7b-2 可导入性自检（bootstrap.py 还没落地时跳过，不算失败）
+        $bootstrapPy = Join-Path $packageDst 'app\bootstrap.py'
+        if (-not (Test-Path -LiteralPath $bootstrapPy -PathType Leaf)) {
+            Write-Skip "步骤 7b：$bootstrapPy 还不存在（并行开发中），跳过可导入性自检"
+        } else {
+            # 路径用 argv 传（不拼进代码字符串），避免路径里带引号/反斜杠时解析歧义
+            $probe = @'
+import sys
+skill_dir, package_dst = sys.argv[1], sys.argv[2]
+sys.path.insert(0, skill_dir)
+import watchdog
+_want = package_dst.replace(chr(92), '/').rstrip('/')
+_paths = [str(x).replace(chr(92), '/') for x in watchdog.__path__]
+if not any(p.rstrip('/').endswith(_want) for p in _paths):
+    sys.stderr.write('SHADOWED watchdog.__path__ = ' + repr(_paths) + chr(10))
+    sys.exit(3)
+import watchdog.app.bootstrap
+'@
+            # -B：不写 .pyc —— 自检不该在部署位留下 __pycache__（哈希对账要逐字节对得上）
+            $probeRes = Invoke-PythonSafe -PyArgs (@('-B', '-c', $probe, $SkillDir, $packageDst))
+            if ($probeRes.ExitCode -eq 3) {
+                Write-Fail "步骤 7b：V2 包树被同名第三方包遮蔽（sys.path 里存在带 __init__.py 的 watchdog）：$packageDst"
+                $parityOk = $false
+            } elseif ($probeRes.ExitCode -ne 0) {
+                Write-Fail "步骤 7b：V2 包树可导入性自检失败（import watchdog.app.bootstrap 报错）"
+                $probeRes.Output | ForEach-Object { Write-Info "  import: $_" }
+                $parityOk = $false
+            } else {
+                Write-Ok "步骤 7b：V2 包树可导入性自检通过：import watchdog.app.bootstrap"
+            }
+        }
+    }
+    if (-not $parityOk) {
+        Write-Fail "步骤 7b：V2 包树自检失败 ⇒ 升级失败（走自动回滚流程；回滚不删除部署位的包树副本，V1 脚本不引用它）"
+    }
+}
 # ── 失败自动回滚 ────────────────────────────────────────────────────────────
 if (-not $parityOk -and -not $DryRun) {
     Write-Fail "升级失败：进入自动回滚流程"
