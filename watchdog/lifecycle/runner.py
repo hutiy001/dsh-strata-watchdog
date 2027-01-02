@@ -876,12 +876,17 @@ class EngineRunner:
           （V1 注释：AI 端写了 action=start 没人执行，守夜循环必须自己动手）；
         - 空闲卸载：三信号取最新（req last_use / 服务端 CPU 增量 / 引擎 CPU 增量），
           ``auto_unload_on_idle``（默认 true）+ ``idle_timeout_sec``（默认 300）；
+        - 引擎崩溃快速恢复：曾就绪后 ``ready_ok`` 连续 ``engine_crash_reload_sec``
+          （默认 60s，<=0 关闭）不可达 → 安全停 ``engine-crash-reload``，
+          下一轮 ``action=start`` 自动重载（§17.5.1 实机缺口修复）；
         - 刚就绪那一刻重置空闲倒计时（冷启动 ~100s 不从发起加载起算）；
         - 每轮原子写 V1 形状 heartbeat.json（部署位状态面板数据源）。
         """
         last_cpu: Optional[float] = None
         last_engine_cpu: Optional[float] = None
         was_ready = False
+        ready_seen = False   # 本服务会话曾就绪过（崩溃恢复的前提）
+        crash_since: Optional[float] = None
         activity = self._clock()
         idle = 0.0
         while not stop_event.is_set():
@@ -891,6 +896,13 @@ class EngineRunner:
                 auto_unload = bool(lc.get("auto_unload_on_idle", True))
                 timeout = float(lc.get("idle_timeout_sec", 300))
                 cpu_thr = float(lc.get("cpu_activity_delta_sec", 0.05))
+                # §17.5.1 实机缺口（2027-01-02）：kill 引擎 strata.exe 后 serve
+                # 进程仍活 → running=True 但 ready_ok 恒 False，原实现没有任何
+                # 恢复路径，只能干等 idle_timeout（≤300s）兜底安全停。现在：
+                # 曾就绪过（排除首次加载期）且 ready_ok 连续
+                # engine_crash_reload_sec（默认 60，<=0 关闭）不可达 → 视为引擎
+                # 崩溃，主动安全停，下一轮 action=start 自动重载。
+                crash_reload_sec = float(lc.get("engine_crash_reload_sec", 60))
 
                 req = _load_json(self.request_path, {}) or {}
                 action = str(req.get("action", "stopped"))
@@ -904,6 +916,8 @@ class EngineRunner:
                     running = False
                     last_cpu = last_engine_cpu = None
                     was_ready = False
+                    ready_seen = False
+                    crash_since = None
                     activity = now
 
                 if action == "start" and not running:
@@ -940,26 +954,54 @@ class EngineRunner:
                         activity = now
                     was_ready = healthy_now
 
-                    activity = max(activity, req_last_use)
-                    if active:
-                        activity = now
-                    idle = now - activity
-                    lease_hold = False
-                    if auto_unload and idle >= timeout:
-                        if self.blocking_leases() > 0:
-                            # §E：推理租约活跃 → 推迟卸载，60s 后复查（activity 回拨到
-                            # 期限前 60s，避免每 3s 重复触发决策与日志）。
-                            lease_hold = True
-                            activity = now - timeout + 60
-                            idle = timeout - 60
-                            self._note("idle 期限已到但推理租约活跃，卸载推迟 60s 复查")
-                        else:
+                    crashed = False
+                    if healthy_now:
+                        ready_seen = True
+                        crash_since = None
+                    elif ready_seen and crash_reload_sec > 0:
+                        if crash_since is None:
+                            crash_since = now
+                        elif now - crash_since >= crash_reload_sec:
+                            self._note("引擎崩溃：ready_ok 连续 %.0fs 不可达，"
+                                       "安全停后自动重载" % (now - crash_since))
                             with self._lock:
-                                self.shutdown("idle-timeout")
+                                self.shutdown("engine-crash-reload")
                             running = False
                             last_cpu = last_engine_cpu = None
+                            ready_seen = False
+                            crash_since = None
+                            was_ready = False
                             activity = now
                             idle = 0.0
+                            crashed = True
+                    else:
+                        crash_since = None  # 首次加载期未就绪不算崩溃
+
+                    if not crashed:
+                        activity = max(activity, req_last_use)
+                        if active:
+                            activity = now
+                        idle = now - activity
+                        lease_hold = False
+                        if auto_unload and idle >= timeout:
+                            if self.blocking_leases() > 0:
+                                # §E：推理租约活跃 → 推迟卸载，60s 后复查（activity 回拨到
+                                # 期限前 60s，避免每 3s 重复触发决策与日志）。
+                                lease_hold = True
+                                activity = now - timeout + 60
+                                idle = timeout - 60
+                                self._note("idle 期限已到但推理租约活跃，卸载推迟 60s 复查")
+                            else:
+                                with self._lock:
+                                    self.shutdown("idle-timeout")
+                                running = False
+                                last_cpu = last_engine_cpu = None
+                                ready_seen = False
+                                crash_since = None
+                                activity = now
+                                idle = 0.0
+                    else:
+                        lease_hold = False
                 else:
                     idle = 0.0
                     activity = now

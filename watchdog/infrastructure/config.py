@@ -171,6 +171,7 @@ _KNOWN_SCHEMA: Dict[str, Any] = {
         "service_loop_sec": None,
         "startup_timeout_sec": None,
         "cpu_activity_delta_sec": None,
+        "engine_crash_reload_sec": None,
         "engine_image": None,
         "engine_exit_timeout_sec": None,
         "ready_path": None,

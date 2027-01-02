@@ -270,6 +270,92 @@ class ServiceLoopTests(_RunnerHarness):
         hb = json.load(open(r.heartbeat_path, encoding="utf-8"))
         self.assertFalse(hb["running"])
 
+    def test_engine_crash_reloads_after_threshold(self):
+        """§17.5.1 缺口修复：serve 存活但引擎死了 → 曾就绪 + ready_ok 连续
+        engine_crash_reload_sec 不可达 → engine-crash-reload 安全停。"""
+        r = self._mk({"lifecycle": {"engine_crash_reload_sec": 60}})
+        reasons = []
+        r.shutdown = lambda reason: reasons.append(reason) or {}
+        self._loop_state(r, running=True, ready=False,
+                         req={"action": "start", "last_use": 0})
+        r.server_up = lambda: not reasons  # shutdown 后视为已停
+        # 第 1 轮就绪（t=1000），之后引擎崩溃 ready=False。
+        # 注意：心跳每轮会额外调用一次 ready_ok，桩必须是无状态的
+        # （按当前时钟判断），不能用有限序列（StopIteration 会被
+        # 守夜循环的 except Exception 吞掉，看起来像"没触发"）。
+        r.ready_ok = lambda *a, **k: self.clock["t"] < 1050
+
+        class _ClockStop(threading.Event):
+            def __init__(self, clock, rounds):
+                super().__init__()
+                self._clock = clock
+                self._rounds = rounds
+
+            def wait(self, timeout=None):
+                self._rounds -= 1
+                if self._rounds <= 0:
+                    self.set()
+                    return True
+                self._clock["t"] += 100
+                return False
+
+        r.run_service_loop(_ClockStop(self.clock, 5))
+        self.assertEqual(reasons, ["engine-crash-reload"])
+        hb = json.load(open(r.heartbeat_path, encoding="utf-8"))
+        self.assertFalse(hb["running"])
+
+    def test_never_ready_does_not_crash_reload(self):
+        """首次加载期 ready_ok 一直 False（没就绪过）→ 不触发崩溃重载。"""
+        r = self._mk()
+        reasons = []
+        r.shutdown = lambda reason: reasons.append(reason) or {}
+        self._loop_state(r, running=True, ready=False,
+                         req={"action": "start", "last_use": 0})
+        r.server_up = lambda: True
+
+        class _ClockStop(threading.Event):
+            def __init__(self, clock, rounds):
+                super().__init__()
+                self._clock = clock
+                self._rounds = rounds
+
+            def wait(self, timeout=None):
+                self._rounds -= 1
+                if self._rounds <= 0:
+                    self.set()
+                    return True
+                self._clock["t"] += 30
+                return False
+
+        r.run_service_loop(_ClockStop(self.clock, 4))  # t 只到 1090 < 300 空闲期
+        self.assertEqual(reasons, [])
+
+    def test_engine_crash_reload_disabled(self):
+        """engine_crash_reload_sec <= 0 → 关闭崩溃重载（维持原 idle 兜底）。"""
+        r = self._mk({"lifecycle": {"engine_crash_reload_sec": 0}})
+        reasons = []
+        r.shutdown = lambda reason: reasons.append(reason) or {}
+        self._loop_state(r, running=True, ready=False,
+                         req={"action": "start", "last_use": 0})
+        r.server_up = lambda: not reasons
+
+        class _ClockStop(threading.Event):
+            def __init__(self, clock, rounds):
+                super().__init__()
+                self._clock = clock
+                self._rounds = rounds
+
+            def wait(self, timeout=None):
+                self._rounds -= 1
+                if self._rounds <= 0:
+                    self.set()
+                    return True
+                self._clock["t"] += 30
+                return False
+
+        r.run_service_loop(_ClockStop(self.clock, 4))
+        self.assertEqual(reasons, [])
+
     def test_recent_activity_keeps_running(self):
         r = self._mk()
         reasons = []
