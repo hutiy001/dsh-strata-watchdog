@@ -1,0 +1,55 @@
+{
+  "results": [
+    {
+      "name": "P1-fencing-stale-holder-revive+coordinator-down",
+      "ok": true,
+      "detail": {
+        "rc": 0,
+        "pass": 4,
+        "total": 4
+      }
+    },
+    {
+      "name": "P2-setup-peer-config+restart",
+      "ok": true,
+      "detail": {
+        "peer_dir": "C:\\Users\\Administrator\\Documents\\deepseek-harness\\default-workspace\\dsh-strata-watchdog\\docs\\audit\\_s1735-fake-peer"
+      }
+    },
+    {
+      "name": "A-strata-start-evicts-peer",
+      "ok": true,
+      "detail": {
+        "start_s": 76.0,
+        "peer_evictions": 1,
+        "last_eviction": {
+          "at": 1798870912.9934678,
+          "cmd": "stop",
+          "by": "strata-runner",
+          "was_running": true
+        }
+      }
+    },
+    {
+      "name": "B-peer-evicts-strata",
+      "ok": true,
+      "detail": {
+        "rc": 0,
+        "stopped_s": null,
+        "vram_before": 9278,
+        "vram_after": 541,
+        "tail": "\": 0.0,\n  \"idle_remaining_sec\": 300.0,\n  \"auto_unload_on_idle\": true,\n  \"desired_action\": \"stopped\",\n  \"log_path\": \"\"\n}\n"
+      }
+    },
+    {
+      "name": "C-strata-start-again-evicts-peer-2nd",
+      "ok": true,
+      "detail": {
+        "start_s": 110.0,
+        "peer_evictions": 2
+      }
+    }
+  ],
+  "pass_count": 5,
+  "total": 5
+}
