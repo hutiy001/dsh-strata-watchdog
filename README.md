@@ -25,6 +25,13 @@ Command `/strata` prints a one-line summary.
 
 Measured: at 0.25, a 90 380-token request compacted down to 16 052 but the compaction took 540.5 s (two 180 s summarisation timeouts degrading to hard truncation) and the main request died at 900 s. Prefill here is 38–88 tok/s, so "lower the trigger to save prefill" is backwards. `set` allows the change; the default is defended by evidence.
 
+## Stability fixes (2027-01-02)
+
+- **`vram_peak_mib` 9300 → 8900** in `watchdog/config.example.json` (both model and server blocks). The v2 GPU coordinator requires `vram_peak_mib + gpu_peak_reserve_mib(256)` free VRAM before granting a lease; on a 10 GB card with ~600 MiB desktop usage, `9300+256=9556` exceeds the ~9458 MiB free and `runner.py` kills the freshly launched engine immediately (`acquire_denied / INSUFFICIENT_VRAM` in `runtime/gpu/audit-gpu-group-0.jsonl.json`), producing empty `server-*.log` and 5 fast client retries. `8900+256=9156` reserves enough headroom. Diagnose via the GPU audit file and `nvidia-smi`, not the old `service.log`.
+- **Set `maxTokens: 32768` for the `strata-local` provider** in the DSH profile's `cordis.patch.yml` (was 8192). With `ctx_size=131072` and `trigger_ratio=0.90`, compaction then fires at ~88473 estimated tokens, leaving ~25K real-token headroom before 128K.
+- **Small batches, many rounds**: keep each batch ≤40K surface tokens, ≤3–5 files, ≤4K–6K output, ≤3–5 min wall clock; use Timeline leaves for hand-off. See [docs/BATCH_RULES.md](docs/BATCH_RULES.md) for the full rules, troubleshooting checklist, and >128K regression results.
+- `auto_unload_on_idle=true` / `idle_timeout_sec=300` and `trigger_ratio=0.90` remain unchanged: the `proxy_gate` request hook waits synchronously for real engine readiness on cold start (measured 34 s, HTTP 200, no 502 retries), so idle unload still frees the GPU safely.
+
 ## Install
 
 From GitHub:

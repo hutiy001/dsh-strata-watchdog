@@ -17,7 +17,7 @@
         "PYTHONUTF8": "1"
       },
       "ctx_size": 131072,
-      "vram_peak_mib": 9300,
+      "vram_peak_mib": 8900,
       "tokenizer_dir": "{{TOKENIZER_DIR}}",
       "prompt_overhead_tokens": 64,
       "vision_max_tokens": 300
@@ -33,7 +33,7 @@
     "host": "127.0.0.1",
     "port": 11501,
     "ctx_size": 131072,
-    "vram_peak_mib": 9300
+    "vram_peak_mib": 8900
   },
   "proxy": {
     "enabled": true,
@@ -120,7 +120,8 @@
     "ready_path": "/v1/models",
     "gpu_group": "gpu-group-0",
     "gpu_lease_ttl_sec": 60,
-    "gpu_peak_reserve_mib": 256
+    "gpu_peak_reserve_mib": 256,
+    "$note": "GPU 租约需求 = vram_peak_mib + gpu_peak_reserve_mib。10GB 单卡（如 RTX 3080）桌面占用约 600 MiB 时可用约 9458 MiB，9300+256=9556 会被 acquire_denied/INSUFFICIENT_VRAM 秒拒并 kill_tree，故默认峰值降为 8900（8900+256=9156）。"
   },
   "peer_autostop": {
     "enabled": true,
