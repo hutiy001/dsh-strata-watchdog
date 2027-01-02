@@ -4,6 +4,7 @@
 
 .DESCRIPTION
 - 复制 scripts/ 与 _local_guardrails/ 到目标技能目录及其同级目录；
+- 复制 V2 python 包树到 <SkillDir>\watchdog\（ADR-013 决策 1）；
 - 用 config.example.json 生成 config.json，替换其中的路径占位符；
 - 注册 Windows 计划任务，登录时自动用 pythonw 启动 watchdog_service.py。
 
@@ -72,6 +73,115 @@ $sharedDir = Join-Path (Split-Path -Parent $SkillDir) "_local_guardrails"
 New-Item -ItemType Directory -Path $sharedDir -Force | Out-Null
 Copy-Item (Join-Path $Src "_local_guardrails\*.py") $sharedDir -Force
 Copy-Item (Join-Path $Src "scripts\*.py") (Join-Path $SkillDir "scripts") -Force
+
+# ── ADR-013 决策 1：V2 python 包树随安装器落到 <SkillDir>\watchdog\ ────────
+# 为什么必须复制整棵包树：
+#   V2 的新代码（app/bootstrap.py、app/application.py 等）用**绝对包名**互相 import
+#   （from watchdog.context.engine import ...），所以部署位上必须有一棵可导入的
+#   `watchdog` 包。包根就是 <SkillDir>：把 <SkillDir> 塞进 sys.path 后，
+#   `import watchdog.app.bootstrap` 走**命名空间包**机制（watchdog/ 没有
+#   __init__.py，子包各自有 __init__.py）——这是唯一能在「复制即运行」（ADR-012）
+#   且不写死绝对路径的前提下拿到绝对包名的办法。
+#
+# 排除项（任何层级命中即排除）：
+#   scripts\     —— 已单独复制到 <SkillDir>\scripts\（计划任务入口 scripts\watchdog_service.py
+#                   路径不变，是一等公民，不能被包树覆盖或搬走）
+#   tests\       —— 只在仓库跑，不进部署位
+#   logs\ runtime\ _STATE\  —— 运行期产物/状态目录
+#   __pycache__\ —— 字节码缓存，重新生成
+#   _local_guardrails\ —— **绝不能进包树**：护栏的真源只有技能目录同级那一份
+#                   （ADR-011 决策 2「单一真源」），包树里放一份就等于复制了冻结面，
+#                   哈希闸（check_frozen_surface.py）只认一个真源。
+$PackageSubpackages = @(
+  "adapters", "app", "compatibility", "context", "control",
+  "infrastructure", "intelligence", "lifecycle", "proxy", "resources"
+)
+$PackageExcludeDirs = @(
+  "scripts", "tests", "logs", "runtime", "_STATE", "__pycache__", "_local_guardrails"
+)
+$packageDst = Join-Path $SkillDir "watchdog"
+$packageFiles = 0
+$packagePy = 0
+$packageMissing = @()
+foreach ($pkg in $PackageSubpackages) {
+  $pkgSrc = Join-Path $Src $pkg
+  if (-not (Test-Path -LiteralPath $pkgSrc -PathType Container)) {
+    $packageMissing += $pkg
+    continue
+  }
+  # 递归收集该子包下的全部文件（保持相对目录结构），排除名单逐层判定
+  # 注意：相对路径要相对**包根**（$Src = 仓库的 watchdog/ 目录）算，不能相对子包算，
+  # 否则 control\admin_api.py 会变成 admin_api.py（扁平化 + 同名互相覆盖）。
+  # 复制的是**全部文件**（不只 .py）：搭台工具 stage_deploy_layout.py 用同一口径，
+  # 两边对账（verify-deploy-parity.ps1）才对得上；将来子包里放 .json 模板也不会漏。
+  $files = @(Get-ChildItem -LiteralPath $pkgSrc -Recurse -File -Force)
+  foreach ($f in $files) {
+    $rel = $f.FullName.Substring($Src.Length).TrimStart([char]'\', [char]'/')
+    $parts = @($rel -split '[\\/]')
+    # 末段是文件名，不参与目录排除判定；根目录下的文件（只有 1 段）没有目录段
+    $dirParts = @()
+    if ($parts.Count -gt 1) { $dirParts = @($parts[0..($parts.Count - 2)]) }
+    $excluded = $false
+    foreach ($d in $dirParts) {
+      if ($PackageExcludeDirs -contains $d) { $excluded = $true; break }
+    }
+    if ($excluded) { continue }
+    $dst = Join-Path $packageDst $rel
+    $dstDir = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $dstDir -PathType Container)) {
+      New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
+    }
+    Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
+    $packageFiles = $packageFiles + 1
+    if ($f.Extension -eq ".py") { $packagePy = $packagePy + 1 }
+  }
+}
+Write-Host "已复制 V2 包树到 $packageDst（$packageFiles 个文件，其中 $packagePy 个 .py；$($PackageSubpackages.Count - $packageMissing.Count)/$($PackageSubpackages.Count) 个子包）"
+if ($packageMissing.Count -gt 0) {
+  Write-Host "[告警] 仓库里缺少子包（并行开发中，未落地）：$($packageMissing -join ', ')"
+}
+
+# ── ADR-013 决策 3：V2 包树语法自检 ───────────────────────────────────────
+# 包树里的 .py 也必须能编译：装不上去、装上去跑不起来都等于没装。
+# 这一步只做语法检查（py_compile），不执行包里的代码。
+$packagePy = @()
+if (Test-Path -LiteralPath $packageDst -PathType Container) {
+  $packagePy = @(Get-ChildItem -LiteralPath $packageDst -Recurse -File -Filter "*.py" -Force | ForEach-Object { $_.FullName })
+}
+if ($packagePy.Count -gt 0) {
+  & $PythonExe -m py_compile @packagePy
+  if ($LASTEXITCODE -ne 0) { throw "V2 包树 Python 语法自检失败，请检查 $packageDst" }
+  Write-Host "V2 包树 Python 语法自检通过：$($packagePy.Count) 个文件"
+}
+
+# ── ADR-013 决策 3：包树可导入性自检 ───────────────────────────────────────
+# 把 <SkillDir> 塞进 sys.path 后 import watchdog.app.bootstrap。
+# bootstrap.py 还没落地（并行开发中）→ 跳过并明确报出，**不算安装失败**；
+# 落地了但导入失败 → 安装失败（装出来的包树跑不起来，等于没装）。
+$bootstrapPy = Join-Path $packageDst "app\bootstrap.py"
+if (Test-Path -LiteralPath $bootstrapPy -PathType Leaf) {
+  $probe = @"
+import sys
+sys.path.insert(0, r'$SkillDir')
+import watchdog
+_want = r'$packageDst'.replace(chr(92), '/').rstrip('/')
+_paths = [str(x).replace(chr(92), '/') for x in watchdog.__path__]
+if not any(p.rstrip('/').endswith(_want) for p in _paths):
+    sys.stderr.write('SHADOWED watchdog.__path__ = ' + repr(_paths) + chr(10))
+    sys.exit(3)
+import watchdog.app.bootstrap
+"@
+  & $PythonExe -c $probe
+  if ($LASTEXITCODE -eq 3) {
+    throw "包树被同名第三方包遮蔽（sys.path 里存在带 __init__.py 的 watchdog）：$packageDst"
+  }
+  if ($LASTEXITCODE -ne 0) {
+    throw "V2 包树可导入性自检失败（import watchdog.app.bootstrap 报错），请检查 $packageDst"
+  }
+  Write-Host "V2 包树可导入性自检通过：import watchdog.app.bootstrap"
+} else {
+  Write-Host "[跳过] V2 包树可导入性自检：$bootstrapPy 还不存在（并行开发中）"
+}
 
 $skillSlash    = To-Slash $SkillDir
 $serverSlash   = To-Slash $ServerPy

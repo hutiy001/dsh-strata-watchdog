@@ -5,10 +5,14 @@
 .DESCRIPTION
     实现 ADR-011 §3 的「仓库 ↔ 部署哈希对账闸」（CI 门禁语义）与《DSH STRATA Watchdog V2.1 最终架构基线》§19。
 
-    比对两组：
+    比对三组：
       A) 仓库 <SourceRoot>\_local_guardrails\*.py  ↔  部署 <SkillDir>\..\_local_guardrails\*.py
          （与技能目录同级的共享护栏，V1 硬布局契约：守夜人按 SKILL_DIR.parent/_local_guardrails 解析）
       B) 仓库 <SourceRoot>\scripts\*.py              ↔  部署 <SkillDir>\scripts\*.py
+      C) 仓库 <SourceRoot>\<10 个 V2 子包>\**.py      ↔  部署 <SkillDir>\watchdog\<10 个 V2 子包>\**.py
+         （ADR-013 决策 1：V2 包树随安装器落到 <SkillDir>\watchdog\；
+          C 组按**相对路径**递归对账，仓库侧与部署侧用同一份排除名单：
+          scripts\ / tests\ / logs\ / runtime\ / _STATE\ / __pycache__\ / _local_guardrails\）
 
     每项输出：文件、仓库 SHA、部署 SHA、状态、字节数。
     状态取值：MATCH / DIFF / MISSING_DEPLOY / MISSING_REPO。
@@ -72,6 +76,45 @@ $repoScripts    = Join-Path $SourceRoot 'scripts'
 $depGuardrails  = Join-Path $SkillParent '_local_guardrails'
 $depScripts     = Join-Path $SkillDir 'scripts'
 
+# ── ADR-013 决策 1：V2 包树分组（递归对账） ───────────────────────────────
+# V2 包树 = 10 个子包；仓库侧 <SourceRoot>\<subpkg>\ 与部署侧 <SkillDir>\watchdog\<subpkg>\ 一一对应。
+# 排除名单沿用安装器口径：scripts/tests/logs/runtime/_STATE/__pycache__/_local_guardrails
+# —— 任何路径层级命中即排除（护栏绝不能出现在包树里，见 ADR-011 单一真源）。
+$PackageSubpackages = @(
+    'adapters', 'app', 'compatibility', 'context', 'control',
+    'infrastructure', 'intelligence', 'lifecycle', 'proxy', 'resources'
+)
+$PackageExcludeDirs = @(
+    'scripts', 'tests', 'logs', 'runtime', '_STATE', '__pycache__', '_local_guardrails'
+)
+$repoPackage = $SourceRoot
+$depPackage  = Join-Path $SkillDir 'watchdog'
+
+# 收集一组目录下的包内文件（相对 <root> 的相对路径，用 / 分隔）；排除名单逐层判定
+# 收的是**全部文件**（不只 .py）：与安装器/搭台工具同一口径，将来子包里出现 .json
+# 模板之类也照样被对账覆盖（排除名单命中的目录整棵跳过）。
+function Get-PackageFiles([string]$root) {
+    $out = @()
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { return $out }
+    foreach ($sub in $PackageSubpackages) {
+        $subDir = Join-Path $root $sub
+        if (-not (Test-Path -LiteralPath $subDir -PathType Container)) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $subDir -Recurse -File -Force)) {
+            $rel = $f.FullName.Substring($root.Length).TrimStart([char]'\', [char]'/')
+            $parts = @($rel -split '[\\/]')
+            $dirParts = @()
+            if ($parts.Count -gt 1) { $dirParts = @($parts[0..($parts.Count - 2)]) }
+            $excluded = $false
+            foreach ($d in $dirParts) {
+                if ($PackageExcludeDirs -contains $d) { $excluded = $true; break }
+            }
+            if ($excluded) { continue }
+            $out += [pscustomobject]@{ rel = ($rel -replace '\\', '/'); full = $f.FullName; len = [int64]$f.Length }
+        }
+    }
+    return $out
+}
+
 $groups = @(
     @{ name = 'guardrails'; repo = $repoGuardrails; deploy = $depGuardrails },
     @{ name = 'scripts';    repo = $repoScripts;    deploy = $depScripts }
@@ -126,13 +169,73 @@ foreach ($g in $groups) {
     }
 }
 
+# ── ADR-013：V2 包树分组（按相对路径递归对账） ───────────────────────────
+# 部署位整棵包树都不在位时，先把**原因**说清楚（否则 49 条 MISSING_DEPLOY 看着像
+# 几十个独立问题，实际是「这台机器上根本没装包树」）：
+#   · V1→V2.1 升级路径（upgrade.ps1）目前只部署 scripts/ 与 _local_guardrails/，
+#     不含包树 —— 见 ADR-013「取舍与副作用」登记的待办；
+#   · 还没跑过新版安装器。
+$depPkgTreeMissing = -not (Test-Path -LiteralPath $depPackage -PathType Container)
+if ($depPkgTreeMissing) {
+    Write-Info "[提示] 部署位没有 V2 包树目录：$depPackage（未安装包树，或 V1→V2.1 升级路径尚未部署包树 —— 见 ADR-013 待办）"
+}
+
+$repoPkgFiles = @(Get-PackageFiles $repoPackage)
+$depPkgFiles  = @(Get-PackageFiles $depPackage)
+$depPkgIndex  = @{}
+foreach ($d in $depPkgFiles) { $depPkgIndex[$d.rel] = $d }
+$repoPkgIndex = @{}
+foreach ($r in $repoPkgFiles) { $repoPkgIndex[$r.rel] = $r }
+
+foreach ($rel in ($repoPkgIndex.Keys | Sort-Object)) {
+    $r = $repoPkgIndex[$rel]
+    $repoSha = (Get-FileHash -LiteralPath $r.full -Algorithm SHA256).Hash
+    $dp = Join-Path $depPackage ($rel -replace '/', '\')
+    if (-not (Test-Path -LiteralPath $dp -PathType Leaf)) {
+        $items += [pscustomobject]@{
+            group = 'package'; file = $rel
+            repo_path = $r.full; deploy_path = $dp
+            repo_sha256 = $repoSha; deploy_sha256 = $null
+            repo_bytes = $r.len; deploy_bytes = $null
+            status = 'MISSING_DEPLOY'
+        }
+        continue
+    }
+    $df = Get-Item -LiteralPath $dp
+    $depSha = (Get-FileHash -LiteralPath $dp -Algorithm SHA256).Hash
+    $status = if ($depSha -eq $repoSha) { 'MATCH' } else { 'DIFF' }
+    $items += [pscustomobject]@{
+        group = 'package'; file = $rel
+        repo_path = $r.full; deploy_path = $dp
+        repo_sha256 = $repoSha; deploy_sha256 = $depSha
+        repo_bytes = $r.len; deploy_bytes = [int64]$df.Length
+        status = $status
+    }
+}
+# 部署侧多出来的包内文件（仓库没有）→ MISSING_REPO
+foreach ($rel in ($depPkgIndex.Keys | Sort-Object)) {
+    if ($repoPkgIndex.ContainsKey($rel)) { continue }
+    $d = $depPkgIndex[$rel]
+    $rp = Join-Path $repoPackage ($rel -replace '/', '\')
+    $items += [pscustomobject]@{
+        group = 'package'; file = $rel
+        repo_path = $rp; deploy_path = $d.full
+        repo_sha256 = $null; deploy_sha256 = (Get-FileHash -LiteralPath $d.full -Algorithm SHA256).Hash
+        repo_bytes = $null; deploy_bytes = $d.len
+        status = 'MISSING_REPO'
+    }
+}
+
 $mismatches = @($items | Where-Object { $_.status -ne 'MATCH' })
 $ok = ($mismatches.Count -eq 0) -and ($items.Count -gt 0)
-
 Write-Line "仓库 ↔ 部署哈希对账"
 Write-Line "  仓库源根：$SourceRoot"
 Write-Line "  部署目录：$SkillDir"
 Write-Line "  护栏部署：$depGuardrails"
+Write-Line "  V2 包树：$depPackage"
+if ($depPkgTreeMissing) {
+    Write-Line "  ⚠ 部署位无包树目录（包树 49 项全部按 MISSING_DEPLOY 计，门禁 FAIL）"
+}
 Write-Line ""
 Write-Line ("{0,-11} {1,-24} {2,-18} {3,-18} {4,10}" -f '状态','文件','仓库SHA(前16)','部署SHA(前16)','字节')
 foreach ($it in $items) {
