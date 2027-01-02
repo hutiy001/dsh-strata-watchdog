@@ -77,7 +77,7 @@ _INFERENCE_PREFIXES = ("/v1/chat/completions", "/v1/completions", "/v1/responses
 # models[key] 允许覆盖 server 段的字段（V1 :499-501 逐字对齐）
 _MODEL_OVERRIDE_FIELDS = ("entry", "cwd", "config", "model_id", "env", "ctx_size",
                           "tokenizer_dir", "prompt_overhead_tokens", "vision_max_tokens",
-                          "extra_args", "engine_image")
+                          "extra_args", "engine_image", "vram_peak_mib")
 
 _CFG_RELOAD_FAILED = object()
 
@@ -140,6 +140,7 @@ class EngineRunner:
                  server_probe: Optional[Callable[[], Dict[str, Any]]] = None,
                  model_status_probe: Optional[Callable[[], Dict[str, Any]]] = None,
                  lease_probe: Optional[Callable[[], Dict[str, Any]]] = None,
+                 gpu_coordinator: Optional[Any] = None,
                  note: Optional[Callable[[str], None]] = None,
                  job_name: Optional[str] = None,
                  instance_id: Optional[str] = None,
@@ -155,6 +156,9 @@ class EngineRunner:
         self._server_probe = server_probe
         self._model_status_probe = model_status_probe
         self._lease_probe = lease_probe
+        self._gpu = gpu_coordinator          # ADR-003 机器级 GPU 协调器（None=禁用）
+        self._gpu_token: Optional[int] = None
+        self._gpu_last_renew = 0.0
         if skill_dir:
             self._skill_dir = Path(skill_dir)
         else:
@@ -613,6 +617,8 @@ class EngineRunner:
             fh = open(log_path, "w", encoding="utf-8", errors="replace")  # noqa: SIM115 — 进程生命周期内持有
         except Exception:  # noqa: BLE001
             fh = subprocess.DEVNULL
+        proc = None
+        ident = None
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -623,18 +629,44 @@ class EngineRunner:
                 stderr=subprocess.STDOUT,
                 creationflags=CREATE_NO_WINDOW,
             )
+            # 入 Job + 身份登记（复用 ProcessManager 三步；stdout 重定向由本模块负责）
+            job = self._pm.attach_or_create_job()
+            if IS_WINDOWS and hasattr(proc, "_handle"):
+                try:
+                    job.assign(int(proc._handle))
+                except Exception as exc:  # noqa: BLE001 — 入 Job 失败必须立刻杀，不留孤儿
+                    proc.kill()
+                    raise EngineRunnerError("JOB_ASSIGN_FAILED", str(exc))
+            ident = self._pm.register(proc.pid, " ".join(str(c) for c in cmd))
         finally:
             if fh is not subprocess.DEVNULL:
                 fh.close()  # 子进程已继承句柄，父进程侧可关
-        # 入 Job + 身份登记（复用 ProcessManager 三步；stdout 重定向由本模块负责）
-        job = self._pm.attach_or_create_job()
-        if IS_WINDOWS and hasattr(proc, "_handle"):
+
+        # GPU 机器级租约（ADR-003）：进程已落地 → 用引擎身份申请；被拒立即回收新进程。
+        # acquire 异常按 COORDINATOR_UNAVAILABLE 处理（§6.3：无故障放行旁路）。
+        if self._gpu is not None:
+            peak = srv.get("vram_peak_mib")
             try:
-                job.assign(int(proc._handle))
-            except Exception as exc:  # noqa: BLE001 — 入 Job 失败必须立刻杀，不留孤儿
-                proc.kill()
-                raise EngineRunnerError("JOB_ASSIGN_FAILED", str(exc))
-        ident = self._pm.register(proc.pid, " ".join(str(c) for c in cmd))
+                peak_v: Optional[int] = int(peak) if peak is not None else None
+            except (TypeError, ValueError):
+                peak_v = None
+            try:
+                gpu_lease = self._gpu.acquire(str(key), ident.to_dict(), required_peak_mib=peak_v)
+            except Exception as exc:  # noqa: BLE001
+                gpu_lease = {"granted": False, "reason": "COORDINATOR_UNAVAILABLE",
+                             "detail": "%s: %s" % (type(exc).__name__, exc)}
+            if not gpu_lease.get("granted"):
+                self.kill_tree(proc.pid)
+                self._srv = {"pid": None, "model_key": None, "started_at": 0.0,
+                             "log_path": "", "identity": None}
+                deny_reason = str(gpu_lease.get("reason") or "GPU_LEASE_DENIED")
+                self._note("GPU 租约申请被拒（%s），已回收刚拉起的引擎进程 pid=%s"
+                           % (deny_reason, proc.pid))
+                raise EngineRunnerError("GPU_LEASE_DENIED", deny_reason)
+            lease_d = gpu_lease.get("lease") or {}
+            tok = lease_d.get("fencing_token")
+            self._gpu_token = int(tok) if tok is not None else None
+            self._gpu_last_renew = self._clock()
         self._srv = {
             "pid": proc.pid,
             "model_key": key,
@@ -646,6 +678,9 @@ class EngineRunner:
         self._note("启动 STRATA model=%s engine=%s pid=%s port=%s 日志=%s"
                    % (key, srv.get("engine_image"), proc.pid,
                       srv.get("port"), log_path.name))
+        if self._gpu is not None:
+            self._note("GPU 租约持有 token=%s（ttl=%ss）"
+                       % (self._gpu_token, getattr(self._gpu, "lease_ttl_sec", "?")))
         return self.server_state()
 
     def blocking_leases(self) -> int:
@@ -657,6 +692,42 @@ class EngineRunner:
             return int(snap.get("blocking_count") or 0)
         except Exception:  # noqa: BLE001 — 租约源不可用时不阻塞生命周期动作
             return 0
+
+    # ------------------------------------------------------------ GPU 机器级租约（ADR-003 / §17.3.6–3.7）
+
+    def _gpu_renew(self) -> None:
+        """服务环内续 GPU 租约；失效不杀引擎（已运行推理可继续，§6.3）。"""
+        if self._gpu is None or not self._gpu_token:
+            return
+        try:
+            ttl = float(getattr(self._gpu, "lease_ttl_sec", 60.0))
+        except Exception:  # noqa: BLE001
+            ttl = 60.0
+        now = self._clock()
+        if now - self._gpu_last_renew < max(5.0, ttl / 3.0):
+            return
+        self._gpu_last_renew = now
+        try:
+            self._gpu.renew(int(self._gpu_token))
+        except Exception as exc:  # noqa: BLE001
+            code = str(getattr(exc, "code", "") or "")
+            if code in ("STALE_TOKEN", "LEASE_NOT_ACTIVE"):
+                self._gpu_token = None
+                self._note("GPU 租约失效（%s），不再续约；已运行推理继续" % code)
+            else:
+                self._note("GPU 租约续约暂不可用（%s: %s），下轮重试" % (type(exc).__name__, exc))
+
+    def _gpu_release(self, why: str) -> None:
+        """释放 GPU 租约（引擎消失后调用）；失败交给 TTL 过期 + 隔离核验兜底。"""
+        if self._gpu is None or not self._gpu_token:
+            return
+        tok = int(self._gpu_token)
+        self._gpu_token = None
+        try:
+            self._gpu.release(tok)
+            self._note("GPU 租约已释放（%s，token=%s）" % (why, tok))
+        except Exception as exc:  # noqa: BLE001
+            self._note("GPU 租约释放失败（%s）：%s: %s" % (why, type(exc).__name__, exc))
 
     def shutdown(self, reason: str) -> Dict[str, Any]:
         """V1 :814 口径：杀树 → 引擎补刀 → 等引擎消失 → 等端口释放 → request.json stopped。"""
@@ -692,6 +763,7 @@ class EngineRunner:
                 for ep in leftover:
                     self.kill_tree(ep)
             out["engines_gone"] = self.wait_engines_gone(exit_wait)
+            self._gpu_release("shutdown:%s" % reason)
 
             deadline = self._clock() + 20
             freed = False
@@ -851,6 +923,7 @@ class EngineRunner:
                         activity = now
 
                 if running:
+                    self._gpu_renew()
                     cur_cpu = self.cpu_seconds(self._srv.get("pid"))
                     eps = self.engine_pids()
                     cur_engine = max([self.cpu_seconds(p) or 0.0 for p in eps], default=None)
@@ -909,6 +982,7 @@ class EngineRunner:
                     "idle_timeout_sec": timeout,
                     "auto_unload_on_idle": auto_unload,
                     "lease_hold": lease_hold if running else False,
+                    "gpu_lease_token": self._gpu_token,
                     "log_path": self._srv.get("log_path"),
                 })
             except Exception as exc:  # noqa: BLE001 — 守夜循环异常不退出（V1 :2236 口径）

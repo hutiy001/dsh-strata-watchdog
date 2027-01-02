@@ -73,6 +73,7 @@ _MODEL_ENTRY_SCHEMA: Dict[str, Any] = {
     "tokenizer_dir": None,
     "prompt_overhead_tokens": None,
     "vision_max_tokens": None,
+    "vram_peak_mib": None,
 }
 
 _AUTO_COMPACT_SCHEMA: Dict[str, Any] = {
@@ -161,6 +162,7 @@ _KNOWN_SCHEMA: Dict[str, Any] = {
         "host": None,
         "port": None,
         "ctx_size": None,
+        "vram_peak_mib": None,
     },
     "proxy": _PROXY_SCHEMA,
     "lifecycle": {
@@ -172,6 +174,9 @@ _KNOWN_SCHEMA: Dict[str, Any] = {
         "engine_image": None,
         "engine_exit_timeout_sec": None,
         "ready_path": None,
+        "gpu_group": None,
+        "gpu_lease_ttl_sec": None,
+        "gpu_peak_reserve_mib": None,
     },
     "peer_autostop": {
         "enabled": None,

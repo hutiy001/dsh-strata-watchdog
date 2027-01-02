@@ -20,6 +20,8 @@ from __future__ import annotations
 import json
 import os
 import socket
+import uuid
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .bootstrap import BootstrapResult, bootstrap as _bootstrap
@@ -224,6 +226,34 @@ class Application:
             except Exception:  # noqa: BLE001 — 探测失败按无租约处理
                 return {"blocking_count": 0}
 
+        # GPU 机器级租约协调器（ADR-003 / §6）：初始化失败直接抛（§6.3 无故障放行旁路）。
+        from watchdog.resources.gpu_coordinator import GpuResourceCoordinator
+
+        def _nvidia_free_mib() -> Optional[int]:
+            import subprocess as _sp
+
+            try:
+                out = _sp.run(
+                    ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=10,
+                    creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0))
+                lines = [ln.strip() for ln in (out.stdout or "").strip().splitlines() if ln.strip()]
+                if not lines:
+                    return None
+                return int(lines[0].split(",")[0].strip())
+            except Exception:  # noqa: BLE001 — 显存未知 → 协调器保守拒绝（VRAM_UNKNOWN）
+                return None
+
+        gpu_coord = GpuResourceCoordinator(
+            group=str(lc.get("gpu_group", "gpu-group-0")),
+            state_dir=str(Path(runner_skill_dir) / "runtime" / "gpu"),
+            owner_id="strata-watchdog-v2",
+            instance_id="inst-%s" % (self._instance_id or uuid.uuid4().hex[:8]),
+            peak_reserve_mib=int(lc.get("gpu_peak_reserve_mib", 256)),
+            lease_ttl_sec=float(lc.get("gpu_lease_ttl_sec", 60)),
+            vram_free_sampler=_nvidia_free_mib,
+        )
+
         self._runner = EngineRunner(
             self._config_path,
             skill_dir=runner_skill_dir,
@@ -231,6 +261,7 @@ class Application:
             server_probe=lambda: _tcp_probe(up_host, up_port),
             model_status_probe=self._status.probe,
             lease_probe=_lease_snapshot_for_runner,
+            gpu_coordinator=gpu_coord,
             note=self._boot.note_warning,
             instance_id=self._instance_id,
         )

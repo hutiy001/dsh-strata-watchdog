@@ -17,6 +17,7 @@
         "PYTHONUTF8": "1"
       },
       "ctx_size": 131072,
+      "vram_peak_mib": 9300,
       "tokenizer_dir": "{{TOKENIZER_DIR}}",
       "prompt_overhead_tokens": 64,
       "vision_max_tokens": 300
@@ -31,7 +32,8 @@
     "config": "{{MODEL_CONFIG}}",
     "host": "127.0.0.1",
     "port": 11501,
-    "ctx_size": 131072
+    "ctx_size": 131072,
+    "vram_peak_mib": 9300
   },
   "proxy": {
     "enabled": true,
@@ -115,7 +117,10 @@
     "cpu_activity_delta_sec": 0.05,
     "engine_image": "strata.exe",
     "engine_exit_timeout_sec": 90,
-    "ready_path": "/v1/models"
+    "ready_path": "/v1/models",
+    "gpu_group": "gpu-group-0",
+    "gpu_lease_ttl_sec": 60,
+    "gpu_peak_reserve_mib": 256
   },
   "peer_autostop": {
     "enabled": true,
