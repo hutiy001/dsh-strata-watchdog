@@ -2336,5 +2336,23 @@ if not globals().get("_MULTIPEER_PATCHED"):
                 note("[互斥] 关 %s 失败：%s: %s" % (name, type(exc).__name__, exc))
 # === 三方互斥补丁结束 ==========================================================
 
+# === V2 入口转发（A3-migration-map）==========================================
+# 计划任务仍然运行本脚本；__main__ 段优先转发到 V2 包树的应用入口
+# （watchdog.app.application.main），V2 装配失败（包树未安装/端口冲突/配置
+# 损坏被拒）时打印原因并原样回落到上面的 V1 main()，保证过渡期行为可控。
+# 用 DSH_WATCHDOG_V2=0 可显式强制走 V1（回滚开关）。
 if __name__ == "__main__":
+    if os.environ.get("DSH_WATCHDOG_V2", "1") != "0":
+        try:
+            sys.path.insert(0, str(SKILL_DIR))
+            from watchdog.app.application import main as _v2_main
+            sys.exit(_v2_main())
+        except SystemExit:
+            raise
+        except BaseException as exc:  # noqa: BLE001 — 转发失败必须回落，不能让守夜人空转
+            try:
+                note(f"[V2] 入口转发失败，回落 V1：{type(exc).__name__}: {exc}")
+            except Exception:
+                print(f"[V2] 入口转发失败，回落 V1：{type(exc).__name__}: {exc}",
+                      file=sys.stderr)
     sys.exit(main())

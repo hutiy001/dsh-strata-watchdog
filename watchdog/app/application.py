@@ -80,15 +80,12 @@ class Application:
 
         server = cfg.get("server") if isinstance(cfg, dict) else None
         up_host = str((server or {}).get("host") or "127.0.0.1")
-        try:
-            up_port = int((server or {}).get("port") or 11501)
-        except (TypeError, ValueError):
-            up_port = 11501
+        _sp = (server or {}).get("port")
+        up_port = int(_sp) if _sp is not None else 11501
         proxy = cfg.get("proxy") if isinstance(cfg, dict) else None
-        try:
-            proxy_port = int((proxy or {}).get("listen_port") or 11500)
-        except (TypeError, ValueError):
-            proxy_port = 11500
+        _lp = (proxy or {}).get("listen_port")
+        # 注意不能用 `or` 兜底：listen_port=0（系统分配，测试用）会被 falsy 改写
+        proxy_port = int(_lp) if _lp is not None else 11500
 
         state_path = os.path.join(str(runtime), "lifecycle_state.json")
         machine = LifecycleMachine(instance_id=self._instance_id, state_path=state_path)
